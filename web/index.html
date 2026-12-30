@@ -1906,13 +1906,16 @@ const ui = {
 // ==================== NETWORK ====================
 const network = {
   connectWebSocket() {
-    state.network.ws = new WebSocket(CONFIG.WS_URL);
+    const ws = new WebSocket(CONFIG.WS_URL);
+    state.network.ws = ws;
     
-    state.network.ws.addEventListener('open', () => {
+    ws.addEventListener('open', () => {
+      if (state.network.ws !== ws) return;
       console.log('WebSocket connected');
     });
     
-    state.network.ws.addEventListener('message', async msg => {
+    ws.addEventListener('message', async msg => {
+      if (state.network.ws !== ws) return;
       const data = JSON.parse(msg.data);
       await this.handleMessage(data);
     });
@@ -2234,9 +2237,12 @@ const network = {
       state.network.pc = null;
     }
     
-    if (state.network.ws && state.network.ws.readyState === WebSocket.OPEN) {
-      state.network.ws.close();
+    if (state.network.ws) {
+      const ws = state.network.ws;
       state.network.ws = null;
+      if (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN) {
+        ws.close();
+      }
     }
     
     state.network.dataChannelReady = false;
