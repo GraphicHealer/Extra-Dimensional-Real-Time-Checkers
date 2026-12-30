@@ -111,7 +111,13 @@ const CONFIG = {
       SNOW_SPEED: 0.035,
       SCENE_BACKGROUND: 0x101b29,
       SANTA_HAT_RED: 0xd62828,
-      SANTA_HAT_WHITE: 0xfafafa
+      SANTA_HAT_WHITE: 0xfafafa,
+      AUDIO: {
+        MOVE: 'audio/christmas/move.mp3',
+        CAPTURE: 'audio/christmas/capture.mp3',
+        KING: 'audio/christmas/king.mp3',
+        WIN: 'audio/christmas/win.mp3'
+      }
     }
   },
 

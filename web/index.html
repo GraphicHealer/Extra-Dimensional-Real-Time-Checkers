@@ -1160,6 +1160,21 @@ const holiday = (() => {
   };
 })();
 
+if (holiday.isChristmas && holiday.config.AUDIO) {
+  const sfxMap = {
+    move: holiday.config.AUDIO.MOVE,
+    capture: holiday.config.AUDIO.CAPTURE,
+    king: holiday.config.AUDIO.KING,
+    win: holiday.config.AUDIO.WIN
+  };
+  Object.entries(sfxMap).forEach(([key, src]) => {
+    if (src && dom.sfx[key]) {
+      dom.sfx[key].src = src;
+      dom.sfx[key].load();
+    }
+  });
+}
+
 // ==================== THREE.JS SETUP ====================
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(
