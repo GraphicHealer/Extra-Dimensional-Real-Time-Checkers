@@ -2248,6 +2248,10 @@ const network = {
     state.network.dataChannelReady = false;
     state.network.dataChannelQueue = [];
     state.network.pendingIceCandidates = [];
+    state.network.isRespondingToNewGame = false;
+    state.network.lastNewGameReqId = null;
+    state.network.isAutoResetting = false;
+    state.network.roomId = null;
     dom.signalIndicator.classList.remove('visible');
   },
 
@@ -2299,7 +2303,7 @@ const network = {
   requestNewGame(button = dom.newGameBtn) {
     if (state.network.isAutoResetting) return;
     
-    if (state.network.isRespondingToNewGame) {
+    if (state.game.isMultiplayer && state.network.isRespondingToNewGame) {
       if (state.network.ws && state.network.ws.readyState === WebSocket.OPEN) {
         state.network.ws.send(JSON.stringify({ 
           type: 'readyForNewGame', 
