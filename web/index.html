@@ -2679,8 +2679,10 @@ const replays = {
       onMessage('Replay is too long for a share link. Use Export File instead.');
       return { ok: false, tooLong: true, hash };
     }
-    const base = window.location.href.split('#')[0];
-    const url = `${base}${hash}`;
+    const shareUrl = new URL(window.location.href);
+    shareUrl.searchParams.delete('room');
+    shareUrl.hash = '';
+    const url = `${shareUrl.toString()}${hash}`;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(url);
@@ -3828,7 +3830,7 @@ dom.muteButton.addEventListener('click', () => {
 const params = new URLSearchParams(window.location.search);
 const autoRoom = params.get('room');
 
-if (autoRoom) {
+if (autoRoom && !window.location.hash.startsWith('#replay=')) {
   utils.showModal('webrtc');
   dom.undoBtn.style.display = 'none';
   state.game.isMultiplayer = true;
