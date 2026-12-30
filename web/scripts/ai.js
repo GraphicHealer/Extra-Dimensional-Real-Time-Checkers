@@ -261,18 +261,22 @@ function getGeometry(size, layers) {
 
     for (let dl = -1; dl <= 1; dl++) {
       const nl = l + dl;
-      if (nl < 0 || nl >= layers) continue;
+      const attL = l - dl;
+      if (nl < 0 || nl >= layers || attL < 0 || attL >= layers) continue;
       for (let dc = -1; dc <= 1; dc++) {
         const nc = c + dc;
-        if (nc < 0 || nc >= size) continue;
-        // Backing square for Red (behind Red, row + 1)
+        const attC = c - dc;
+        if (nc < 0 || nc >= size || attC < 0 || attC >= size) continue;
+        // Backing square for Red (behind Red, row + 1; attacker would jump from row - 1)
         const rRed = r + 1;
-        if (rRed >= 0 && rRed < size && isValidTile(nl, rRed, nc)) {
+        const attRRed = r - 1;
+        if (rRed >= 0 && rRed < size && attRRed >= 0 && attRRed < size && isValidTile(nl, rRed, nc)) {
           redBackList.push((nl * size + rRed) * size + nc);
         }
-        // Backing square for Black (behind Black, row - 1)
+        // Backing square for Black (behind Black, row - 1; attacker would jump from row + 1)
         const rBlk = r - 1;
-        if (rBlk >= 0 && rBlk < size && isValidTile(nl, rBlk, nc)) {
+        const attRBlk = r + 1;
+        if (rBlk >= 0 && rBlk < size && attRBlk >= 0 && attRBlk < size && isValidTile(nl, rBlk, nc)) {
           blackBackList.push((nl * size + rBlk) * size + nc);
         }
       }
