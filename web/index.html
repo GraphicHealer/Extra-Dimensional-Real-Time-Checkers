@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Real-Time-Checkers</title>
 <link id="favicon" rel="icon" type="image/png" href="">
 <audio id="moveSfx" src="audio/move.mp3" preload="auto"></audio>
@@ -28,27 +28,35 @@
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  overflow: hidden;
 }
 
 #container {
   display: flex;
-  height: 100vh; 
+  height: 100vh;
+  height: 100dvh;
 }
 
 #viewport {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   position: relative;
+  overflow: hidden;
 }
 
 #sidebar {
   width: 260px;
   background: var(--sidebar-bg);
   color: var(--text-color);
-  padding: 20px;
+  padding: 20px calc(20px + env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) 20px;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -123,7 +131,7 @@ button:disabled {
   align-items: center;
   text-align: center;
   overflow-y: auto;
-  padding: 20px 16px;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
   box-sizing: border-box;
   z-index: 100;
   gap: 20px;
@@ -342,7 +350,7 @@ button:disabled {
 #viewToggle,
 #muteButton {
   position: absolute;
-  bottom: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   width: 50px;
   height: 50px;
   border-radius: 50%;
@@ -469,121 +477,180 @@ button:disabled {
   cursor: pointer; 
 }
 
-/* ===== MOBILE STYLES ===== */
-@media (max-width: 700px) {
-  #container {
-    flex-direction: column;
-    height: 100dvh;
-  }
+/* ===== MOBILE & TABLET STYLES ===== */
+body.layout-bottom #container {
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
 
-  #viewport {
-    flex: 1;
-    min-height: 0;
-    height: auto;
-  }
+body.layout-bottom #viewport {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
 
-  #sidebar {
-    width: 100%;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: flex-start;
-    padding: 10px 15px;
-    border-top: 2px solid #333;
-    gap: 10px;
-    position: relative;
-    z-index: 10;
-    height: auto;
-    min-height: 0;
-    max-height: 45dvh;
-    overflow-y: auto;
-    box-sizing: border-box;
-  }
+body.layout-bottom #sidebar {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 10px calc(15px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(15px + env(safe-area-inset-left, 0px));
+  border-top: 2px solid #333;
+  gap: 10px;
+  position: relative;
+  z-index: 10;
+  height: auto;
+  min-height: 0;
+  max-height: 45dvh;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
 
-  .control-panel {
-    width: 100%;
-    box-sizing: border-box;
-  }
+body.layout-bottom .control-panel {
+  width: 100%;
+  box-sizing: border-box;
+}
 
-  #sidebar::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 10px;
-    background: linear-gradient(to bottom, rgba(0,0,0,0.4), transparent);
-    pointer-events: none;
-  }
+body.layout-bottom #sidebar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  background: linear-gradient(to bottom, rgba(0,0,0,0.4), transparent);
+  pointer-events: none;
+}
 
-  #sidebar h2 {
-    display: none;
-  }
+body.layout-bottom #sidebar h2 {
+  display: none;
+}
 
-  #playerList {
-    flex-direction: row;
-    justify-content: center;
-    gap: 12px;
-    width: 100%;
-    margin-top: 0;
-  }
+body.layout-bottom #playerList {
+  flex-direction: row;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 0;
+}
 
-  .player-profile {
-    flex: 1;
-    justify-content: center;
-    padding: 6px 8px;
-  }
+body.layout-bottom .player-profile {
+  flex: 1;
+  justify-content: center;
+  padding: 6px 8px;
+}
 
-  #sidebarButtons {
-    flex-direction: row;
-    justify-content: center;
-    gap: 10px;
-    width: 100%;
-    margin-top: 0;
-    border-top: 1px solid rgba(255,255,255,0.1);
-    padding-top: 6px;
-  }
+body.layout-bottom #sidebarButtons {
+  flex-direction: row;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 0;
+  border-top: 1px solid rgba(255,255,255,0.1);
+  padding-top: 6px;
+}
 
-  #sidebarButtons button {
-    flex: 1;
-    padding: 10px 6px;
-    font-size: 13px;
-    white-space: nowrap;
-  }
+body.layout-bottom #sidebarButtons button {
+  flex: 1;
+  padding: 10px 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
 
-  #helpButton,
-  #viewToggle,
-  #muteButton {
-    bottom: 10px;
-    width: 45px;
-    height: 45px;
-    font-size: 20px;
-  }
+body.layout-bottom #helpButton,
+body.layout-bottom #viewToggle,
+body.layout-bottom #muteButton {
+  bottom: 10px;
+  width: 45px;
+  height: 45px;
+  font-size: 20px;
+}
 
-  #helpButton {
-    left: 10px;
-  }
+body.layout-bottom #helpButton {
+  left: calc(10px + env(safe-area-inset-left, 0px));
+}
 
-  #viewToggle {
-    right: 10px;
-  }
+body.layout-bottom #viewToggle {
+  right: calc(10px + env(safe-area-inset-right, 0px));
+}
 
-  #muteButton {
-    right: 65px;
-    bottom: 10px;
-  }
+body.layout-bottom #muteButton {
+  right: calc(65px + env(safe-area-inset-right, 0px));
+  bottom: 10px;
+}
 
-  #signalIndicator {
-    width: 45px;
-    height: 45px;
-    right: 10px;
-    top: 10px;
-    bottom: auto;
-  }
-  
-  #signalIndicator svg {
-    width: 24px;
-    height: 24px;
-  }
+body.layout-bottom #signalIndicator {
+  width: 45px;
+  height: 45px;
+  right: 10px;
+  top: 10px;
+  bottom: auto;
+}
+
+body.layout-bottom #signalIndicator svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* Compact side sidebar for touch devices (tablets / phones) in landscape */
+body.mobile-ui:not(.layout-bottom) #sidebar {
+  width: 220px;
+  padding: 12px calc(12px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) 12px;
+  gap: 8px;
+}
+
+body.mobile-ui:not(.layout-bottom) #sidebar h2 {
+  font-size: 18px;
+}
+
+body.mobile-ui:not(.layout-bottom) #playerList {
+  gap: 8px;
+  margin-top: 4px;
+}
+
+body.mobile-ui:not(.layout-bottom) .player-profile {
+  padding: 6px 8px;
+  gap: 8px;
+}
+
+body.mobile-ui:not(.layout-bottom) .checker-piece {
+  width: 26px;
+  height: 26px;
+}
+
+body.mobile-ui:not(.layout-bottom) .player-name {
+  font-size: 14px;
+}
+
+body.mobile-ui:not(.layout-bottom) #sidebarButtons {
+  gap: 8px;
+}
+
+body.mobile-ui:not(.layout-bottom) #sidebarButtons button {
+  padding: 10px 8px;
+  font-size: 14px;
+}
+
+body.mobile-ui:not(.layout-bottom) #helpButton,
+body.mobile-ui:not(.layout-bottom) #viewToggle,
+body.mobile-ui:not(.layout-bottom) #muteButton {
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  width: 45px;
+  height: 45px;
+  font-size: 20px;
+}
+
+body.mobile-ui:not(.layout-bottom) #helpButton {
+  left: calc(12px + env(safe-area-inset-left, 0px));
+}
+
+body.mobile-ui:not(.layout-bottom) #viewToggle {
+  right: 12px;
+}
+
+body.mobile-ui:not(.layout-bottom) #muteButton {
+  right: 68px;
 }
 </style>
 </head>
@@ -3473,6 +3540,9 @@ function syncViewportSize() {
 }
 
 window.addEventListener('resize', syncViewportSize);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncViewportSize);
+}
 if (typeof ResizeObserver !== 'undefined') {
   new ResizeObserver(syncViewportSize).observe(dom.viewport);
 }
@@ -3790,15 +3860,47 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// Detect mobile for help text
-function updateHelpControls() {
-  const isMobile = window.innerWidth <= 700 || 'ontouchstart' in window;
-  dom.desktopControls.style.display = isMobile ? 'none' : 'block';
-  dom.mobileControls.style.display = isMobile ? 'block' : 'none';
+// Detect mobile/tablet vs desktop using the browser's reported device type
+function detectDeviceUI() {
+  const uaDataMobile = typeof navigator.userAgentData?.mobile === 'boolean'
+    ? navigator.userAgentData.mobile
+    : null;
+  const ua = navigator.userAgent || '';
+  const isMobileOrTabletUA = /Mobi|Android|iPhone|iPad|iPod|Tablet|PlayBook|Silk/i.test(ua) ||
+    (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+  const hasCoarsePointer = typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+  const hasNoHover = typeof window.matchMedia === 'function' &&
+    window.matchMedia('(hover: none)').matches;
+
+  let isMobileBrowser;
+  if (uaDataMobile === true || isMobileOrTabletUA) {
+    isMobileBrowser = true;
+  } else if (uaDataMobile === false) {
+    isMobileBrowser = false;
+  } else {
+    isMobileBrowser = hasCoarsePointer && hasNoHover;
+  }
+
+  const isPortrait = window.innerHeight > window.innerWidth;
+  const isNarrow = window.innerWidth <= 700;
+  const useBottomBar = isNarrow || (isMobileBrowser && isPortrait);
+
+  return { isMobileBrowser, useBottomBar };
 }
 
-window.addEventListener('resize', updateHelpControls);
-updateHelpControls();
+function applyDeviceUI() {
+  const { isMobileBrowser, useBottomBar } = detectDeviceUI();
+  document.body.classList.toggle('mobile-ui', isMobileBrowser);
+  document.body.classList.toggle('layout-bottom', useBottomBar);
+  dom.desktopControls.style.display = isMobileBrowser ? 'none' : 'block';
+  dom.mobileControls.style.display = isMobileBrowser ? 'block' : 'none';
+  syncViewportSize();
+}
+
+window.addEventListener('resize', applyDeviceUI);
+window.addEventListener('orientationchange', applyDeviceUI);
+applyDeviceUI();
 
 // View toggle
 dom.viewToggle.addEventListener('click', () => {
