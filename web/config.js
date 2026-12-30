@@ -118,7 +118,7 @@ const CONFIG = {
         PRIMARY_BUTTON: '#b92b27',
         PRIMARY_BUTTON_HOVER: '#96201c',
         DISABLED_BUTTON: '#4b5a53',
-        MODAL_BG: 'rgba(13, 25, 38, 0.96)',
+        MODAL_BG: 'radial-gradient(circle at 50% 25%, rgba(22, 48, 38, 0.96), rgba(10, 21, 34, 0.98))',
         HELP_BG: '#13261d',
         HELP_HEADING: '#f4c553',
         HELP_SUBHEADING: '#7cd4a6'
