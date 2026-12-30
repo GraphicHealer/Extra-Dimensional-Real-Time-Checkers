@@ -305,6 +305,7 @@ function buildPositionFromState(state) {
   const baseRepHi = [];
   const baseRepLo = [];
   const baseRepCount = [];
+  let hasBaseTwofold = false;
   const rawCounts = state.positionCounts;
   if (rawCounts) {
     const playable = geo.playableSquares;
@@ -312,6 +313,7 @@ function buildPositionFromState(state) {
     for (const key in rawCounts) {
       const cnt = rawCounts[key];
       if (!cnt || cnt <= 0) continue;
+      if (cnt >= 2) hasBaseTwofold = true;
       const colonIdx = key.indexOf(':');
       if (colonIdx === -1) continue;
       const keySide = key.slice(0, colonIdx) === 'b' ? SIDE_BLACK : SIDE_RED;
@@ -372,7 +374,8 @@ function buildPositionFromState(state) {
     histTop: 0,
     baseRepHi: new Uint32Array(baseRepHi),
     baseRepLo: new Uint32Array(baseRepLo),
-    baseRepCount: new Uint8Array(baseRepCount)
+    baseRepCount: new Uint8Array(baseRepCount),
+    hasBaseTwofold
   };
 }
 
@@ -872,7 +875,7 @@ function fromTtScore(score, ply) {
   return score;
 }
 
-function negamax(pos, depth, alpha, beta, ply, ctx) {
+function negamax(pos, depth, alpha, beta, ply, hasTwofold, ctx) {
   ctx.nodes++;
   if ((ctx.nodes & 1023) === 0 && performance.now() >= ctx.deadline) {
     ctx.timedOut = true;
@@ -890,7 +893,8 @@ function negamax(pos, depth, alpha, beta, ply, ctx) {
   }
 
   const repCount = getRepetitionCount(pos);
-  const nearDraw = repCount >= 2 || pos.turnsSinceProgress >= pos.geo.quietLimit - 4;
+  const branchTwofold = hasTwofold || repCount >= 2;
+  const nearDraw = branchTwofold || (pos.turnsSinceProgress + (depth > 0 ? depth : 0) >= pos.geo.quietLimit);
 
   // Fast leaf path: avoid allocating simple-move objects when depth <= 0 and no forced capture
   if (depth <= 0 && (ply >= ctx.maxQuiescencePly || ply >= MAX_SEARCH_PLY - 1 || !hasAnyJumpFlat(pos))) {
@@ -939,8 +943,9 @@ function negamax(pos, depth, alpha, beta, ply, ctx) {
 
   for (let i = 0; i < moves.length; i++) {
     const move = pickNextMove(moves, scores, i);
+    const nextTwofold = (move.capLen > 0 || move.promo === 1) ? false : branchTwofold;
     makeMoveFlat(pos, move, undo);
-    const score = -negamax(pos, nextDepth, -beta, -alpha, ply + 1, ctx);
+    const score = -negamax(pos, nextDepth, -beta, -alpha, ply + 1, nextTwofold, ctx);
     unmakeMoveFlat(pos, move, undo);
 
     if (ctx.timedOut) return 0;
@@ -1116,8 +1121,9 @@ export function chooseMove(state, difficultyOrConfig = 'medium', rng = Math.rand
         ? -Infinity
         : (alpha === -Infinity ? -Infinity : alpha - 1);
 
+      const rootTwofold = (move.capLen > 0 || move.promo === 1) ? false : pos.hasBaseTwofold;
       makeMoveFlat(pos, move, rootUndo);
-      const score = -negamax(pos, depth - 1, -beta, -searchAlpha, 1, ctx);
+      const score = -negamax(pos, depth - 1, -beta, -searchAlpha, 1, rootTwofold, ctx);
       unmakeMoveFlat(pos, move, rootUndo);
 
       if (ctx.timedOut) break;
