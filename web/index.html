@@ -507,6 +507,7 @@ button:disabled {
 <div id="startupModal" class="modal active">
   <h1 id="startupTitle">Real&#x2011;Time&#x2011;Checkers</h1>
   <button id="localBtn">Local Multiplayer</button>
+  <button id="computerBtn">vs Computer</button>
   <button id="webrtcBtn">Online Multiplayer</button>
 </div>
 
@@ -547,16 +548,19 @@ import * as THREE from './scripts/three.module.js';
 import TWEEN from './scripts/tween.esm.js';
 import { OrbitControls } from './scripts/OrbitControls.js';
 import CONFIG from './config.js';
+import {
+  createState,
+  legalMoves,
+  applyMove,
+  winner as getWinner,
+  validateBoardDimensions,
+  inBounds as engineInBounds,
+  isValidTile as engineIsValidTile
+} from './scripts/engine.js';
 
 // ==================== CONFIG VALIDATION & APPLICATION ====================
 function validateBoardConfig() {
-  const { SIZE, LAYERS } = CONFIG.BOARD;
-  if (!Number.isInteger(SIZE) || SIZE < 4 || SIZE % 2 !== 0) {
-    throw new Error(`CONFIG.BOARD.SIZE must be an even integer >= 4 (got ${SIZE}).`);
-  }
-  if (!Number.isInteger(LAYERS) || LAYERS < 1) {
-    throw new Error(`CONFIG.BOARD.LAYERS must be an integer >= 1 (got ${LAYERS}).`);
-  }
+  validateBoardDimensions(CONFIG.BOARD.SIZE, CONFIG.BOARD.LAYERS);
 }
 
 function applyConfig() {
@@ -601,6 +605,12 @@ const state = {
     mustContinueJump: false,
     moveHistory: [],
     isMultiplayer: false,
+    isVsComputer: false,
+    computerColor: 'b',
+    computerTurnInProgress: false,
+    computerMoveTimeout: null,
+    isAnimating: false,
+    gameSessionId: 0,
     myColor: 'r'
   },
   network: {
@@ -657,6 +667,7 @@ const dom = {
   
   buttons: {
     local: document.getElementById('localBtn'),
+    computer: document.getElementById('computerBtn'),
     webrtc: document.getElementById('webrtcBtn'),
     displayName: document.getElementById('displayName'),
     public: document.getElementById('publicBtn'),
@@ -754,13 +765,20 @@ const materials = {
 // ==================== UTILITY FUNCTIONS ====================
 const utils = {
   inBounds(l, r, c) {
-    return l >= 0 && l < CONFIG.BOARD.LAYERS && 
-           r >= 0 && r < CONFIG.BOARD.SIZE && 
-           c >= 0 && c < CONFIG.BOARD.SIZE;
+    return engineInBounds(CONFIG.BOARD.SIZE, CONFIG.BOARD.LAYERS, l, r, c);
   },
   
   isValidTile(l, r, c) {
-    return (l + r + c) % 2 === 0;
+    return engineIsValidTile(l, r, c);
+  },
+
+  getEngineState(currentPlayer = state.game.currentPlayer) {
+    return {
+      size: CONFIG.BOARD.SIZE,
+      layers: CONFIG.BOARD.LAYERS,
+      board: state.game.board,
+      currentPlayer
+    };
   },
   
   getPieceMeshKey(l, r, c) {
@@ -1035,33 +1053,25 @@ const pieces = {
   setup() {
     this.clearAll();
     
-    const size = CONFIG.BOARD.SIZE;
-    const pieceRows = Math.floor((size - 2) / 2);
-    const redLayer = CONFIG.BOARD.LAYERS - 1;
-    const blackLayer = 0;
+    const initialState = createState(CONFIG.BOARD.SIZE, CONFIG.BOARD.LAYERS);
+    state.game.board = initialState.board;
+    state.game.currentPlayer = initialState.currentPlayer;
 
-    // Red pieces
-    for (let r = size - pieceRows; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        if (utils.isValidTile(redLayer, r, c)) {
-          this.create('r', redLayer, r, c);
-        }
-      }
-    }
-    
-    // Black pieces
-    for (let r = 0; r < pieceRows; r++) {
-      for (let c = 0; c < size; c++) {
-        if (utils.isValidTile(blackLayer, r, c)) {
-          this.create('b', blackLayer, r, c);
+    for (let l = 0; l < initialState.layers; l++) {
+      for (let r = 0; r < initialState.size; r++) {
+        for (let c = 0; c < initialState.size; c++) {
+          const piece = initialState.board[l][r][c];
+          if (piece) {
+            this.createMesh(piece.c, l, r, c, piece.king);
+          }
         }
       }
     }
     
     ui.updateSidebar();
   },
-  
-  create(color, l, r, c) {
+
+  createMesh(color, l, r, c, king = false) {
     const material = color === 'r' ? materials.red : materials.black;
     const mesh = new THREE.Mesh(geometries.piece, material);
     
@@ -1070,9 +1080,14 @@ const pieces = {
     
     mesh.userData.boardCoord = { l, r, c };
     scene.add(mesh);
-    
-    state.game.board[l][r][c] = { c: color, king: false };
+    if (king) this.addKingBand(mesh);
     state.scene.pieceMeshes[utils.getPieceMeshKey(l, r, c)] = mesh;
+    return mesh;
+  },
+  
+  create(color, l, r, c, king = false) {
+    state.game.board[l][r][c] = { c: color, king: Boolean(king) };
+    this.createMesh(color, l, r, c, Boolean(king));
   },
   
   clearAll() {
@@ -1105,78 +1120,29 @@ const pieces = {
 
 // ==================== MOVE LOGIC ====================
 const moves = {
-  getPieceMoves(l, r, c, onlyJumps = false) {
-    const piece = state.game.board[l][r][c];
-    if (!piece) return [];
-    
-    const validMoves = [];
-    const layerOffsets = [-1, 0, 1];
-    const rowOffsets = piece.king ? [-1, 0, 1] : [piece.c === 'r' ? -1 : 1, 0];
-    const colOffsets = [-1, 0, 1];
-    
-    for (let dl of layerOffsets) {
-      for (let dr of rowOffsets) {
-        for (let dc of colOffsets) {
-          if (dl === 0 && dr === 0 && dc === 0) continue;
-          
-          const nl = l + dl, nr = r + dr, nc = c + dc;
-          if (!utils.inBounds(nl, nr, nc) || !utils.isValidTile(nl, nr, nc)) continue;
-          
-          const target = state.game.board[nl][nr][nc];
-          
-          // Simple move
-          if (!target && !onlyJumps) {
-            validMoves.push({ 
-              from: { l, r, c }, 
-              to: { l: nl, r: nr, c: nc }, 
-              captures: [] 
-            });
-          }
-          // Jump move
-          else if (target && target.c !== piece.c) {
-            const jl = nl + dl, jr = nr + dr, jc = nc + dc;
-            if (utils.inBounds(jl, jr, jc) && !state.game.board[jl][jr][jc]) {
-              validMoves.push({ 
-                from: { l, r, c }, 
-                to: { l: jl, r: jr, c: jc }, 
-                captures: [{ l: nl, r: nr, c: nc }] 
-              });
-            }
-          }
-        }
-      }
-    }
-    
-    const jumpMoves = validMoves.filter(m => m.captures.length > 0);
-    return jumpMoves.length > 0 ? jumpMoves : (onlyJumps ? [] : validMoves);
-  },
+  getNextHops(l, r, c, onlyJumps = false) {
+    const allMoves = legalMoves(utils.getEngineState());
+    const matching = allMoves.filter(m =>
+      m.from.l === l &&
+      m.from.r === r &&
+      m.from.c === c &&
+      (!onlyJumps || m.captures.length > 0)
+    );
 
-  hasAnyJump(player = state.game.currentPlayer) {
-    for (let l = 0; l < CONFIG.BOARD.LAYERS; l++) {
-      for (let r = 0; r < CONFIG.BOARD.SIZE; r++) {
-        for (let c = 0; c < CONFIG.BOARD.SIZE; c++) {
-          const piece = state.game.board[l][r][c];
-          if (piece && piece.c === player && this.getPieceMoves(l, r, c, true).length > 0) {
-            return true;
-          }
-        }
-      }
+    const seen = new Set();
+    const hops = [];
+    for (const m of matching) {
+      const firstTo = m.path[0];
+      const key = `${firstTo.l}_${firstTo.r}_${firstTo.c}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      hops.push({
+        from: { l, r, c },
+        to: { ...firstTo },
+        captures: m.captures.length > 0 ? [{ ...m.captures[0] }] : []
+      });
     }
-    return false;
-  },
-
-  hasAnyLegalMove(player = state.game.currentPlayer) {
-    for (let l = 0; l < CONFIG.BOARD.LAYERS; l++) {
-      for (let r = 0; r < CONFIG.BOARD.SIZE; r++) {
-        for (let c = 0; c < CONFIG.BOARD.SIZE; c++) {
-          const piece = state.game.board[l][r][c];
-          if (piece && piece.c === player && this.getPieceMoves(l, r, c, false).length > 0) {
-            return true;
-          }
-        }
-      }
-    }
-    return false;
+    return hops;
   },
 
   getValidMoves(l, r, c, onlyJumps = false) {
@@ -1190,121 +1156,147 @@ const moves = {
       return [];
     }
 
-    const mustJump = onlyJumps || state.game.mustContinueJump || this.hasAnyJump(piece.c);
-    return this.getPieceMoves(l, r, c, mustJump);
+    return this.getNextHops(l, r, c, onlyJumps || state.game.mustContinueJump);
   },
   
-  async execute(move, sendToRemote = true, isRemote = false) {
-    // Only restrict moves in multiplayer mode
+  async execute(move, sendToRemote = true, isRemote = false, isComputer = false) {
+    if (state.game.isAnimating) return;
+
+    // Restrict moves in multiplayer or vs Computer mode
     if (state.game.isMultiplayer && !isRemote && 
         state.game.currentPlayer !== state.game.myColor) return;
+    if (state.game.isVsComputer && !isComputer &&
+        (state.game.currentPlayer === state.game.computerColor || state.game.computerTurnInProgress)) return;
     
     const { from, to } = move;
     const piece = state.game.board[from.l][from.r][from.c];
     if (!piece) return;
-    
-    // Save for undo
-    const undoEntry = {
-      from: { ...from },
-      to: { ...to },
-      piece: { ...piece },
-      previousPlayer: state.game.currentPlayer,
-      previousMustContinueJump: state.game.mustContinueJump,
-      previousSelectedPiece: state.game.selectedPiece ? { ...state.game.selectedPiece } : null,
-      captured: move.captures.map(cap => {
-        const cp = state.game.board[cap.l][cap.r][cap.c];
-        return cp ? { color: cp.c, king: cp.king, l: cap.l, r: cap.r, c: cap.c } : null;
-      }).filter(Boolean)
-    };
-    state.game.moveHistory.push(undoEntry);
-    
-    // Check for king promotion
-    if (piece.c === 'r' && to.l === 0 && to.r === 0 && !piece.king) {
-      piece.king = true;
-    }
-    if (piece.c === 'b' && to.l === CONFIG.BOARD.LAYERS - 1 && to.r === CONFIG.BOARD.SIZE - 1 && !piece.king) {
-      piece.king = true;
-    }
-    
-    const mesh = pieces.getMesh(from.l, from.r, from.c);
-    
-    // Move piece
-    state.game.board[to.l][to.r][to.c] = piece;
-    state.game.board[from.l][from.r][from.c] = null;
 
-    // Play Capture sound effect
-    if (move.captures.length > 0) {
-      dom.sfx.capture.currentTime = 0;
-      dom.sfx.capture.play().catch(e => console.log('Audio play failed:', e));
-    }
-    
-    // Remove captured pieces
-    move.captures.forEach(async cap => {
-      state.game.board[cap.l][cap.r][cap.c] = null;
-      const capMesh = pieces.getMesh(cap.l, cap.r, cap.c);
-      if (capMesh) {
-        await animations.capturePiece(capMesh);
-        pieces.removeKingBand(capMesh);
-        scene.remove(capMesh);
-        delete state.scene.pieceMeshes[utils.getPieceMeshKey(cap.l, cap.r, cap.c)];
+    const sessionId = state.game.gameSessionId;
+    const actingPlayer = state.game.currentPlayer;
+    state.game.isAnimating = true;
+
+    try {
+      // Save for undo
+      const undoEntry = {
+        from: { ...from },
+        to: { ...to },
+        piece: { ...piece },
+        previousPlayer: actingPlayer,
+        previousMustContinueJump: state.game.mustContinueJump,
+        previousSelectedPiece: state.game.selectedPiece ? { ...state.game.selectedPiece } : null,
+        captured: move.captures.map(cap => {
+          const cp = state.game.board[cap.l][cap.r][cap.c];
+          return cp ? { color: cp.c, king: cp.king, l: cap.l, r: cap.r, c: cap.c } : null;
+        }).filter(Boolean)
+      };
+      state.game.moveHistory.push(undoEntry);
+
+      // Apply single hop via engine.js (handles piece movement, capture removal, and promotion)
+      const nextEngineState = applyMove(utils.getEngineState(actingPlayer), {
+        from,
+        to,
+        path: [to],
+        captures: move.captures
+      });
+      state.game.board = nextEngineState.board;
+      const movedPiece = state.game.board[to.l][to.r][to.c];
+      const mesh = pieces.getMesh(from.l, from.r, from.c);
+
+      // Play Capture sound effect
+      if (move.captures.length > 0) {
+        dom.sfx.capture.currentTime = 0;
+        dom.sfx.capture.play().catch(e => console.log('Audio play failed:', e));
       }
-    });
-    
-    // Update mesh position
-    if (mesh) {
-      const targetPos = visual.getPosition(to.l, to.r, to.c);
+      
+      // Remove captured piece meshes
+      move.captures.forEach(async cap => {
+        const capKey = utils.getPieceMeshKey(cap.l, cap.r, cap.c);
+        const capMesh = state.scene.pieceMeshes[capKey];
+        if (capMesh) {
+          await animations.capturePiece(capMesh);
+          pieces.removeKingBand(capMesh);
+          scene.remove(capMesh);
+          if (state.scene.pieceMeshes[capKey] === capMesh) {
+            delete state.scene.pieceMeshes[capKey];
+          }
+        }
+      });
+      
+      // Update mesh position
+      if (mesh) {
+        const targetPos = visual.getPosition(to.l, to.r, to.c);
+        visual.clearHighlights();
+        
+        // Animate piece
+        await animations.movePiece(mesh, targetPos);
+        if (sessionId !== state.game.gameSessionId) return;
+
+        mesh.userData.boardCoord = { ...to };
+        const fromKey = utils.getPieceMeshKey(from.l, from.r, from.c);
+        if (state.scene.pieceMeshes[fromKey] === mesh) {
+          delete state.scene.pieceMeshes[fromKey];
+        }
+        state.scene.pieceMeshes[utils.getPieceMeshKey(to.l, to.r, to.c)] = mesh;
+      }
+      
+      // Play Move sound effect
+      dom.sfx.move.currentTime = 0;
+      dom.sfx.move.play().catch(e => console.log('Audio play failed:', e));
+
+      if (movedPiece && movedPiece.king && mesh && !mesh.userData.kingBand) {
+        dom.sfx.king.currentTime = 0;
+        dom.sfx.king.play().catch(e => console.log('Audio play failed:', e));
+        await animations.crownKing(mesh);
+        if (sessionId !== state.game.gameSessionId) return;
+      }
+      
       visual.clearHighlights();
       
-      // Animate pieces
-      await animations.movePiece(mesh, targetPos);
-      mesh.userData.boardCoord = { ...to };
-      delete state.scene.pieceMeshes[utils.getPieceMeshKey(from.l, from.r, from.c)];
-      state.scene.pieceMeshes[utils.getPieceMeshKey(to.l, to.r, to.c)] = mesh;
-    }
-    
-    // Play Move sound effect
-    dom.sfx.move.currentTime = 0;
-    dom.sfx.move.play().catch(e => console.log('Audio play failed:', e));
+      // Check for continued jumps using engine.js
+      const furtherJumps = move.captures.length > 0
+        ? this.getNextHops(to.l, to.r, to.c, true)
+        : [];
+      if (furtherJumps.length > 0) {
+        state.game.mustContinueJump = true;
+        state.game.selectedPiece = { ...to };
+        if (!isComputer) {
+          visual.highlightPiece(to.l, to.r, to.c);
+        }
+        
+        // Send to opponent during multi-jump (don't switch players yet)
+        if (state.game.isMultiplayer && sendToRemote && !isRemote) {
+          network.sendMove(move, state.game.currentPlayer);
+        }
+      } else {
+        state.game.mustContinueJump = false;
+        state.game.selectedPiece = null;
+        
+        const nextPlayer = nextEngineState.currentPlayer;
+        state.game.currentPlayer = nextPlayer;
 
-    if (piece.king && mesh && !mesh.userData.kingBand) {
-      dom.sfx.king.currentTime = 0;
-      dom.sfx.king.play().catch(e => console.log('Audio play failed:', e));
-      await animations.crownKing(mesh);
-    }
-    
-    visual.clearHighlights();
-    
-    // Check for continued jumps
-    const furtherJumps = this.getPieceMoves(to.l, to.r, to.c, true);
-    if (furtherJumps.length > 0 && move.captures.length > 0) {
-      state.game.mustContinueJump = true;
-      state.game.selectedPiece = { ...to };
-      visual.highlightPiece(to.l, to.r, to.c);
-      
-      // Send to opponent during multi-jump (don't switch players yet)
-      if (state.game.isMultiplayer && sendToRemote && !isRemote) {
-        network.sendMove(move, state.game.currentPlayer);
+        // Send to opponent
+        if (state.game.isMultiplayer && sendToRemote && !isRemote) {
+          network.sendMove(move, nextPlayer);
+        }
+
+        if (game.checkWin(isRemote)) return;
+
+        if (state.game.isVsComputer && state.game.currentPlayer === state.game.computerColor) {
+          computer.scheduleTurn();
+        }
       }
-    } else {
-      state.game.mustContinueJump = false;
-      state.game.selectedPiece = null;
       
-      const nextPlayer = state.game.currentPlayer === 'r' ? 'b' : 'r';
-      state.game.currentPlayer = nextPlayer;
-
-      // Send to opponent
-      if (state.game.isMultiplayer && sendToRemote && !isRemote) {
-        network.sendMove(move, nextPlayer);
+      ui.updateSidebar();
+    } finally {
+      if (sessionId === state.game.gameSessionId) {
+        state.game.isAnimating = false;
       }
-
-      if (game.checkWin(isRemote)) return;
     }
-    
-    ui.updateSidebar();
   },
   
   undo() {
-    if (state.game.moveHistory.length === 0) return;
+    if (state.game.isAnimating || state.game.moveHistory.length === 0) return;
     
     const last = state.game.moveHistory.pop();
     const mesh = pieces.getMesh(last.to.l, last.to.r, last.to.c);
@@ -1601,9 +1593,80 @@ const animations = {
   }
 };
 
+// ==================== COMPUTER OPPONENT ====================
+const computer = {
+  cancel() {
+    state.game.gameSessionId++;
+    if (state.game.computerMoveTimeout !== null) {
+      clearTimeout(state.game.computerMoveTimeout);
+      state.game.computerMoveTimeout = null;
+    }
+    state.game.computerTurnInProgress = false;
+    state.game.isAnimating = false;
+  },
+
+  scheduleTurn() {
+    if (!state.game.isVsComputer || state.game.currentPlayer !== state.game.computerColor) return;
+    if (getWinner(utils.getEngineState()) !== null) return;
+
+    if (state.game.computerMoveTimeout !== null) {
+      clearTimeout(state.game.computerMoveTimeout);
+      state.game.computerMoveTimeout = null;
+    }
+
+    const sessionId = state.game.gameSessionId;
+    state.game.computerTurnInProgress = true;
+    const delayMs = CONFIG.ANIMATION?.COMPUTER_DELAY_MS ?? 450;
+
+    state.game.computerMoveTimeout = setTimeout(async () => {
+      state.game.computerMoveTimeout = null;
+      if (sessionId !== state.game.gameSessionId) return;
+
+      const allMoves = legalMoves(utils.getEngineState());
+      if (allMoves.length === 0) {
+        if (sessionId === state.game.gameSessionId) {
+          state.game.computerTurnInProgress = false;
+        }
+        return;
+      }
+
+      const chosen = allMoves[Math.floor(Math.random() * allMoves.length)];
+      const path = chosen.path;
+
+      for (let i = 0; i < path.length; i++) {
+        if (sessionId !== state.game.gameSessionId) return;
+        const hopFrom = i === 0 ? chosen.from : path[i - 1];
+        const hopTo = path[i];
+        const hopCaptures = chosen.captures.length > 0 ? [chosen.captures[i]] : [];
+
+        await moves.execute(
+          { from: hopFrom, to: hopTo, captures: hopCaptures },
+          false,
+          false,
+          true
+        );
+
+        if (sessionId !== state.game.gameSessionId) return;
+
+        if (i < path.length - 1) {
+          await new Promise(resolve => {
+            state.game.computerMoveTimeout = setTimeout(resolve, 150);
+          });
+          state.game.computerMoveTimeout = null;
+        }
+      }
+
+      if (sessionId === state.game.gameSessionId) {
+        state.game.computerTurnInProgress = false;
+      }
+    }, delayMs);
+  }
+};
+
 // ==================== GAME LOGIC ====================
 const game = {
   reset() {
+    computer.cancel();
     state.game.currentPlayer = 'r';
     state.game.mustContinueJump = false;
     state.game.selectedPiece = null;
@@ -1612,41 +1675,16 @@ const game = {
     visual.clearHighlights();
     board.create();
     pieces.setup();
+    dom.undoBtn.style.display = (!state.game.isMultiplayer && !state.game.isVsComputer) ? 'block' : 'none';
   },
   
   checkWin(isRemote = false) {
-    let redCount = 0, blackCount = 0;
-    
-    for (let l = 0; l < CONFIG.BOARD.LAYERS; l++) {
-      for (let r = 0; r < CONFIG.BOARD.SIZE; r++) {
-        for (let c = 0; c < CONFIG.BOARD.SIZE; c++) {
-          const p = state.game.board[l][r][c];
-          if (p) {
-            if (p.c === 'r') redCount++;
-            else blackCount++;
-          }
-        }
-      }
-    }
-    
     ui.updateSidebar();
     
-    if (redCount === 0) {
-      this.showWinScreen('b', isRemote);
-      if (state.game.isMultiplayer && !isRemote) network.sendWin('b');
-      return true;
-    }
-    
-    if (blackCount === 0) {
-      this.showWinScreen('r', isRemote);
-      if (state.game.isMultiplayer && !isRemote) network.sendWin('r');
-      return true;
-    }
-
-    if (state.game.currentPlayer && !moves.hasAnyLegalMove(state.game.currentPlayer)) {
-      const winner = state.game.currentPlayer === 'r' ? 'b' : 'r';
-      this.showWinScreen(winner, isRemote);
-      if (state.game.isMultiplayer && !isRemote) network.sendWin(winner);
+    const winningPlayer = getWinner(utils.getEngineState());
+    if (winningPlayer) {
+      this.showWinScreen(winningPlayer, isRemote);
+      if (state.game.isMultiplayer && !isRemote) network.sendWin(winningPlayer);
       return true;
     }
     
@@ -1654,9 +1692,12 @@ const game = {
   },
   
   showWinScreen(winner, isRemote = false) {
+    computer.cancel();
     let text;
     if (state.game.isMultiplayer) {
       text = winner === state.game.myColor ? "You Won! 🎉" : `${state.player.opponentName} Wins! 🏆`;
+    } else if (state.game.isVsComputer) {
+      text = winner === state.game.computerColor ? "Computer Wins!" : "You Won! 🎉";
     } else {
       const redName = CONFIG.GAME.PLAYERS?.RED_NAME || "Red";
       const blackName = CONFIG.GAME.PLAYERS?.BLACK_NAME || "Black";
@@ -1684,7 +1725,10 @@ const ui = {
   updateNames() {
     const redLabel = CONFIG.GAME.PLAYERS?.RED_NAME || "Red";
     const blackLabel = CONFIG.GAME.PLAYERS?.BLACK_NAME || "Black";
-    const getPlayerName = (isMyColor, defaultLabel) => {
+    const getPlayerName = (isMyColor, defaultLabel, color) => {
+      if (state.game.isVsComputer) {
+        return color === state.game.computerColor ? "Computer" : `${defaultLabel} (You)`;
+      }
       if (!state.game.isMultiplayer) {
         return defaultLabel;
       }
@@ -1694,8 +1738,8 @@ const ui = {
       return state.player.opponentName || defaultLabel;
     };
 
-    dom.redName.textContent = getPlayerName(state.game.myColor === 'r', redLabel);
-    dom.blackName.textContent = getPlayerName(state.game.myColor === 'b', blackLabel);
+    dom.redName.textContent = getPlayerName(state.game.myColor === 'r', redLabel, 'r');
+    dom.blackName.textContent = getPlayerName(state.game.myColor === 'b', blackLabel, 'b');
   },
 
   updateSidebar() {
@@ -2160,8 +2204,12 @@ const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 
 function onClick(event) {
-  // Only restrict clicks in multiplayer mode
+  if (state.game.isAnimating) return;
+
+  // Block input during opponent's turn in multiplayer or vs Computer mode
   if (state.game.isMultiplayer && state.game.currentPlayer !== state.game.myColor) return;
+  if (state.game.isVsComputer &&
+      (state.game.currentPlayer === state.game.computerColor || state.game.computerTurnInProgress)) return;
   
   const rect = dom.viewport.getBoundingClientRect();
   pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
@@ -2231,15 +2279,25 @@ window.addEventListener('load', () => {
 // Menu buttons
 dom.buttons.local.addEventListener('click', () => {
   utils.hideAllModals();
-  dom.undoBtn.style.display = 'block';
   state.game.isMultiplayer = false;
-  state.game.currentPlayer = 'r';
+  state.game.isVsComputer = false;
+  game.reset();
+});
+
+dom.buttons.computer.addEventListener('click', () => {
+  utils.hideAllModals();
+  state.game.isMultiplayer = false;
+  state.game.isVsComputer = true;
+  state.game.computerColor = 'b';
+  game.reset();
 });
 
 dom.buttons.webrtc.addEventListener('click', () => {
+  computer.cancel();
   utils.showModal('webrtc');
   dom.undoBtn.style.display = 'none';
   state.game.isMultiplayer = true;
+  state.game.isVsComputer = false;
 });
 
 dom.buttons.back.addEventListener('click', () => {
@@ -2338,13 +2396,17 @@ dom.buttons.winNewGame.addEventListener('click', () => {
 });
 
 dom.buttons.winMainMenu.addEventListener('click', () => {
+  computer.cancel();
   network.cleanup();
   utils.showModal('startup');
-  dom.undoBtn.style.display = 'block';
   ui.resetNewGameButtons();
   state.game.isMultiplayer = false;
-  state.game.currentPlayer = 'r';
+  state.game.isVsComputer = false;
   game.reset();
+});
+
+window.addEventListener('beforeunload', () => {
+  computer.cancel();
 });
 
 // Private modal navigation
