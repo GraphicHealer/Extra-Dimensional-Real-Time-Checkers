@@ -198,10 +198,6 @@ function selectMoveForDifficulty(scoredMoves, settings, rng = Math.random) {
           return alternatives[Math.floor(rng() * alternatives.length)].move;
         }
       }
-
-      if (weaker.length > 0) {
-        return weaker[0].move;
-      }
     }
   }
 
