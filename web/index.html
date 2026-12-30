@@ -2041,7 +2041,9 @@ const network = {
       this.startKeepAlive();
     };
     
-    state.network.dataChannel.onmessage = async e => {
+    let remoteMessageQueue = Promise.resolve();
+
+    state.network.dataChannel.onmessage = e => {
       const payload = JSON.parse(e.data);
   
       if (payload.type === 'ping') {
@@ -2053,15 +2055,22 @@ const network = {
         return;
       }
       
-      if (payload.type === 'move') {
-        await moves.execute(payload.move, false, true);
-        if (payload.nextTurn && state.game.currentPlayer !== null) {
-          state.game.currentPlayer = payload.nextTurn;
-        }
-        ui.updateSidebar();
-      } else if (payload.type === 'win') {
-        game.showWinScreen(payload.winner, true);
-        state.game.currentPlayer = null;
+      if (payload.type === 'move' || payload.type === 'win') {
+        const sessionId = state.game.gameSessionId;
+        remoteMessageQueue = remoteMessageQueue.then(async () => {
+          if (sessionId !== state.game.gameSessionId) return;
+          if (payload.type === 'move') {
+            await moves.execute(payload.move, false, true);
+            if (sessionId !== state.game.gameSessionId) return;
+            if (payload.nextTurn && state.game.currentPlayer !== null) {
+              state.game.currentPlayer = payload.nextTurn;
+            }
+            ui.updateSidebar();
+          } else if (payload.type === 'win') {
+            game.showWinScreen(payload.winner, true);
+            state.game.currentPlayer = null;
+          }
+        }).catch(err => console.error('Error handling remote message:', err));
       }
     };
     
