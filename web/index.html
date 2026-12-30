@@ -1621,9 +1621,10 @@ const computer = {
     const levels = CONFIG.AI?.DIFFICULTIES || {};
     const fallback = { label: 'Medium', maxDepth: 4, maxTimeMs: 3000, weakMoveChance: 0.2, scoreTolerance: 25 };
     const cfg = levels[key] || levels[CONFIG.AI?.DEFAULT_DIFFICULTY] || fallback;
+    const globalCap = Math.min(CONFIG.AI?.MAX_TIME_MS ?? 3000, 3000);
     return {
       ...cfg,
-      maxTimeMs: Math.min(cfg.maxTimeMs ?? CONFIG.AI?.MAX_TIME_MS ?? 3000, 3000)
+      maxTimeMs: Math.min(cfg.maxTimeMs ?? globalCap, globalCap)
     };
   },
 
