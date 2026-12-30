@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="Extra-Dimensional Real-Time-Checkers Christmas Logo">
+  <defs>
+    <linearGradient id="tessOuter" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="tessInner" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+    <radialGradient id="checkerTop" cx="38%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#ff6b6b"/>
+      <stop offset="55%" stop-color="#cc1d1d"/>
+      <stop offset="100%" stop-color="#8b0000"/>
+    </radialGradient>
+    <linearGradient id="checkerSide" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7a0909"/>
+      <stop offset="45%" stop-color="#c41919"/>
+      <stop offset="100%" stop-color="#5e0505"/>
+    </linearGradient>
+    <linearGradient id="santaCap" x1="20%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#ef4444"/>
+      <stop offset="65%" stop-color="#c81e1e"/>
+      <stop offset="100%" stop-color="#881313"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Back edges of tesseract -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M70 12 L70 66 M18 42 L70 66 M122 42 L70 66 M70 66 L70 128" stroke="url(#tessOuter)" stroke-width="2" opacity="0.4"/>
+    <path d="M70 12 L70 36 M70 66 L70 84 M18 42 L42 54 M122 42 L98 54" stroke="url(#tessInner)" stroke-width="1.8" opacity="0.5"/>
+    <path d="M70 36 L42 54 L42 86 L70 104 L98 86 L98 54 Z" stroke="url(#tessInner)" stroke-width="2" opacity="0.65"/>
+  </g>
+
+  <!-- Kinged 3D Checker Piece with Santa Hat -->
+  <g>
+    <ellipse cx="70" cy="91" rx="25" ry="9.5" fill="rgba(0,0,0,0.35)"/>
+    <path d="M46 72 L46 84 A24 9.5 0 0 0 94 84 L94 72 Z" fill="url(#checkerSide)" stroke="#4a0404" stroke-width="1"/>
+    <ellipse cx="70" cy="72" rx="24" ry="9.5" fill="url(#checkerTop)" stroke="#ff8a8a" stroke-width="1"/>
+    <ellipse cx="70" cy="72" rx="18" ry="6.8" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
+    <!-- Santa Hat -->
+    <path d="M52 67 C55 47, 74 37, 92 46 C87 51, 86 58, 88 67 Z" fill="url(#santaCap)" stroke="#7f1d1d" stroke-width="1"/>
+    <ellipse cx="70" cy="68" rx="19.5" ry="6.2" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.1"/>
+    <ellipse cx="70" cy="67.2" rx="16.5" ry="4.2" fill="#ffffff"/>
+    <circle cx="93" cy="48" r="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+    <circle cx="91.5" cy="46.5" r="2.2" fill="#ffffff"/>
+  </g>
+
+  <!-- Front edges of tesseract -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="70,12 122,42 122,98 70,128 18,98 18,42" stroke="url(#tessOuter)" stroke-width="2.6"/>
+    <path d="M18 98 L42 86 M122 98 L98 86 M70 128 L70 104" stroke="url(#tessInner)" stroke-width="2" opacity="0.85"/>
+    <g fill="#7dd3fc" stroke="#2563eb" stroke-width="0.8">
+      <circle cx="70" cy="12" r="2.6"/>
+      <circle cx="122" cy="42" r="2.6"/>
+      <circle cx="122" cy="98" r="2.6"/>
+      <circle cx="70" cy="128" r="2.6"/>
+      <circle cx="18" cy="98" r="2.6"/>
+      <circle cx="18" cy="42" r="2.6"/>
+    </g>
+  </g>
+
+  <!-- Subtle snowflakes -->
+  <g fill="#bae6fd" stroke="#38bdf8" stroke-width="0.5" opacity="0.9">
+    <circle cx="30" cy="24" r="2.2"/>
+    <circle cx="112" cy="22" r="1.8"/>
+    <circle cx="128" cy="70" r="2.0"/>
+    <circle cx="12" cy="72" r="1.7"/>
+    <circle cx="34" cy="118" r="2.1"/>
+    <circle cx="108" cy="116" r="1.9"/>
+  </g>
+</svg>

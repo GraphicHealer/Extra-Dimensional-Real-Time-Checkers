@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="Extra-Dimensional Real-Time-Checkers Logo">
+  <defs>
+    <linearGradient id="tessOuter" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="tessInner" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+    <radialGradient id="checkerTop" cx="38%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#ff6b6b"/>
+      <stop offset="55%" stop-color="#cc1d1d"/>
+      <stop offset="100%" stop-color="#8b0000"/>
+    </radialGradient>
+    <linearGradient id="checkerSide" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7a0909"/>
+      <stop offset="45%" stop-color="#c41919"/>
+      <stop offset="100%" stop-color="#5e0505"/>
+    </linearGradient>
+    <linearGradient id="goldCrown" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff099"/>
+      <stop offset="50%" stop-color="#ffd700"/>
+      <stop offset="100%" stop-color="#b8860b"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Back edges of tesseract (outer cube + inner cube + 4D struts) -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M70 12 L70 66 M18 42 L70 66 M122 42 L70 66 M70 66 L70 128" stroke="url(#tessOuter)" stroke-width="2" opacity="0.4"/>
+    <path d="M70 12 L70 36 M70 66 L70 84 M18 42 L42 54 M122 42 L98 54" stroke="url(#tessInner)" stroke-width="1.8" opacity="0.5"/>
+    <path d="M70 36 L42 54 L42 86 L70 104 L98 86 L98 54 Z" stroke="url(#tessInner)" stroke-width="2" opacity="0.65"/>
+  </g>
+
+  <!-- Kinged 3D Checker Piece centered inside the tesseract -->
+  <g>
+    <ellipse cx="70" cy="91" rx="25" ry="9.5" fill="rgba(0,0,0,0.35)"/>
+    <path d="M46 72 L46 84 A24 9.5 0 0 0 94 84 L94 72 Z" fill="url(#checkerSide)" stroke="#4a0404" stroke-width="1"/>
+    <ellipse cx="70" cy="72" rx="24" ry="9.5" fill="url(#checkerTop)" stroke="#ff8a8a" stroke-width="1"/>
+    <ellipse cx="70" cy="72" rx="18" ry="6.8" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
+    <!-- Gold King Crown Ring -->
+    <ellipse cx="70" cy="69" rx="14.5" ry="5.5" fill="none" stroke="#7a5800" stroke-width="4.2"/>
+    <ellipse cx="70" cy="68.3" rx="14.5" ry="5.5" fill="none" stroke="url(#goldCrown)" stroke-width="3.2"/>
+    <path d="M58 66.5 Q70 63 82 66.5" fill="none" stroke="#fff9c4" stroke-width="1.2" opacity="0.9"/>
+  </g>
+
+  <!-- Front edges of tesseract -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="70,12 122,42 122,98 70,128 18,98 18,42" stroke="url(#tessOuter)" stroke-width="2.6"/>
+    <path d="M18 98 L42 86 M122 98 L98 86 M70 128 L70 104" stroke="url(#tessInner)" stroke-width="2" opacity="0.85"/>
+    <g fill="#7dd3fc" stroke="#2563eb" stroke-width="0.8">
+      <circle cx="70" cy="12" r="2.6"/>
+      <circle cx="122" cy="42" r="2.6"/>
+      <circle cx="122" cy="98" r="2.6"/>
+      <circle cx="70" cy="128" r="2.6"/>
+      <circle cx="18" cy="98" r="2.6"/>
+      <circle cx="18" cy="42" r="2.6"/>
+    </g>
+  </g>
+</svg>

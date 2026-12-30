@@ -100,6 +100,38 @@ const CONFIG = {
     MUTED_BY_DEFAULT: false
   },
 
+  HOLIDAY: {
+    CHRISTMAS: {
+      ENABLED: true,             // Set false to disable seasonal theme
+      START_MONTH: 12,           // 1-based month (December)
+      START_DAY: 1,
+      END_MONTH: 1,              // 1-based month (January)
+      END_DAY: 7,                // End of first week of January (inclusive)
+      SNOW_COUNT: 420,
+      SNOW_SPEED: 0.035,
+      SCENE_BACKGROUND: 0x101b29,
+      SANTA_HAT_RED: 0xd62828,
+      SANTA_HAT_WHITE: 0xfafafa,
+      UI: {
+        SIDEBAR_BG: '#13261d',
+        TEXT_COLOR: '#f7fafc',
+        PRIMARY_BUTTON: '#b92b27',
+        PRIMARY_BUTTON_HOVER: '#96201c',
+        DISABLED_BUTTON: '#4b5a53',
+        MODAL_BG: 'radial-gradient(circle at 50% 25%, rgba(22, 48, 38, 0.96), rgba(10, 21, 34, 0.98))',
+        HELP_BG: '#13261d',
+        HELP_HEADING: '#f4c553',
+        HELP_SUBHEADING: '#7cd4a6'
+      },
+      AUDIO: {
+        MOVE: 'audio/christmas/move.mp3',
+        CAPTURE: 'audio/christmas/capture.mp3',
+        KING: 'audio/christmas/king.mp3',
+        WIN: 'audio/christmas/win.mp3'
+      }
+    }
+  },
+
   WS_URL: 'wss://edrtcheckers.graphichealer.com',
   // WS_URL: 'ws://localhost:3000',
 
