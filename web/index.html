@@ -210,6 +210,99 @@ button:disabled {
   color: #ccc;
 }
 
+.control-panel .replay-meta {
+  font-size: 12px;
+  color: #ccc;
+  display: flex;
+  justify-content: space-between;
+}
+
+.replay-status {
+  font-size: 12px;
+  color: #9be7ff;
+  min-height: 16px;
+}
+
+.replay-error {
+  color: #ff8a80;
+  background: rgba(231, 76, 60, 0.18);
+  border: 1px solid rgba(231, 76, 60, 0.5);
+  border-radius: 6px;
+  padding: 10px 14px;
+  max-width: 460px;
+  width: 100%;
+  font-size: 14px;
+  display: none;
+  box-sizing: border-box;
+}
+
+.replay-error.active {
+  display: block;
+}
+
+.replay-list {
+  width: 100%;
+  max-width: 480px;
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.replay-item {
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 6px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.replay-item-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #eee;
+  gap: 8px;
+}
+
+.replay-item-sub {
+  font-size: 12px;
+  color: #aaa;
+}
+
+.replay-item-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.replay-item-actions button {
+  width: auto;
+  flex: 1;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.replay-import-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 480px;
+}
+
+.replay-import-row input {
+  flex: 1;
+  width: auto;
+}
+
+.replay-import-row button {
+  width: auto;
+  padding: 10px 14px;
+}
+
 .player-profile {
   display: flex;
   align-items: center;
@@ -547,6 +640,29 @@ button:disabled {
         <option value="4">4x (Very Fast)</option>
       </select>
     </div>
+    <div id="replayControls" class="control-panel">
+      <div class="replay-meta">
+        <span id="replayStepLabel">Move 0 / 0</span>
+        <span id="replayDimsLabel">8x8x3</span>
+      </div>
+      <div class="control-row">
+        <button id="replayPrevBtn" title="Step Backward">Prev</button>
+        <button id="replayPlayBtn">Play</button>
+        <button id="replayNextBtn" title="Step Forward">Next</button>
+      </div>
+      <label for="replaySpeedSelect">Speed</label>
+      <select id="replaySpeedSelect">
+        <option value="0.5">0.5x (Slow)</option>
+        <option value="1" selected>1x (Normal)</option>
+        <option value="2">2x (Fast)</option>
+        <option value="4">4x (Very Fast)</option>
+      </select>
+      <div class="control-row">
+        <button id="replayShareBtn">Copy Link</button>
+        <button id="replayExportBtn">Export File</button>
+      </div>
+      <div id="replayStatus" class="replay-status"></div>
+    </div>
     <div id="sidebarButtons">
       <button id="hintBtn" style="display:none;">Hint</button>
       <button id="newGameBtn">New Game</button>
@@ -589,6 +705,7 @@ button:disabled {
   <button id="computerBtn">vs Computer</button>
   <button id="aiVsAiBtn">AI vs AI</button>
   <button id="webrtcBtn">Online Multiplayer</button>
+  <button id="replaysBtn">Replays</button>
 </div>
 
 <div id="computerModal" class="modal">
@@ -651,9 +768,23 @@ button:disabled {
   <p style="color:#ccc">Returning to menu in 5 seconds...</p>
 </div>
 
+<div id="replaysModal" class="modal">
+  <h1>Replays</h1>
+  <div id="replayError" class="replay-error"></div>
+  <div id="replayList" class="replay-list"></div>
+  <div class="replay-import-row">
+    <input id="replayLinkInput" placeholder="Paste #replay=... link">
+    <button id="loadReplayLinkBtn">Load Link</button>
+  </div>
+  <input id="replayFileInput" type="file" accept=".json,application/json" style="display:none;">
+  <button id="importReplayFileBtn">Import Replay File</button>
+  <button id="backFromReplaysBtn">Back</button>
+</div>
+
 <div id="winModal" class="modal">
   <h1 id="winText">Game Over</h1>
   <button id="winNewGameBtn">Rematch (New Game)</button>
+  <button id="winWatchReplayBtn">Watch / Share Replay</button>
   <button id="winMainMenuBtn">Main Menu</button>
 </div>
 
@@ -662,6 +793,16 @@ import * as THREE from './scripts/three.module.js';
 import TWEEN from './scripts/tween.esm.js';
 import { OrbitControls } from './scripts/OrbitControls.js';
 import CONFIG from './config.js';
+import {
+  createReplayRecord,
+  validateReplay,
+  encodeReplayHash,
+  decodeReplayHash,
+  exportReplayJson,
+  importReplayJson,
+  loadSavedReplays,
+  saveReplay
+} from './scripts/replays.js';
 import {
   createState,
   legalMoves,
@@ -741,7 +882,21 @@ const state = {
     activeHint: null,
     isAnimating: false,
     gameSessionId: 0,
-    myColor: 'r'
+    myColor: 'r',
+    currentReplay: null,
+    lastCompletedReplay: null
+  },
+  replay: {
+    active: false,
+    data: null,
+    moves: [],
+    states: [],
+    index: 0,
+    size: CONFIG.BOARD.SIZE,
+    layers: CONFIG.BOARD.LAYERS,
+    playing: false,
+    speed: 1,
+    timer: null
   },
   network: {
     ws: null,
@@ -797,6 +952,7 @@ const dom = {
     private: document.getElementById('privateModal'),
     waiting: document.getElementById('waitingModal'),
     disconnected: document.getElementById('disconnectedModal'),
+    replays: document.getElementById('replaysModal'),
     win: document.getElementById('winModal')
   },
   
@@ -825,8 +981,27 @@ const dom = {
     back: document.getElementById('backBtn'),
     cancelWaiting: document.getElementById('cancelWaitingBtn'),
     winNewGame: document.getElementById('winNewGameBtn'),
-    winMainMenu: document.getElementById('winMainMenuBtn')
+    winWatchReplay: document.getElementById('winWatchReplayBtn'),
+    winMainMenu: document.getElementById('winMainMenuBtn'),
+    replays: document.getElementById('replaysBtn'),
+    backFromReplays: document.getElementById('backFromReplaysBtn'),
+    loadReplayLink: document.getElementById('loadReplayLinkBtn'),
+    importReplayFile: document.getElementById('importReplayFileBtn'),
+    replayControls: document.getElementById('replayControls'),
+    replayPrev: document.getElementById('replayPrevBtn'),
+    replayPlay: document.getElementById('replayPlayBtn'),
+    replayNext: document.getElementById('replayNextBtn'),
+    replaySpeed: document.getElementById('replaySpeedSelect'),
+    replayShare: document.getElementById('replayShareBtn'),
+    replayExport: document.getElementById('replayExportBtn')
   },
+  replayList: document.getElementById('replayList'),
+  replayError: document.getElementById('replayError'),
+  replayLinkInput: document.getElementById('replayLinkInput'),
+  replayFileInput: document.getElementById('replayFileInput'),
+  replayStepLabel: document.getElementById('replayStepLabel'),
+  replayDimsLabel: document.getElementById('replayDimsLabel'),
+  replayStatus: document.getElementById('replayStatus'),
   
   helpButton: document.getElementById('helpButton'),
   helpOverlay: document.getElementById('helpOverlay'),
@@ -911,8 +1086,16 @@ const materials = {
 
 // ==================== UTILITY FUNCTIONS ====================
 const utils = {
+  getBoardSize() {
+    return state.replay.active ? state.replay.size : CONFIG.BOARD.SIZE;
+  },
+
+  getBoardLayers() {
+    return state.replay.active ? state.replay.layers : CONFIG.BOARD.LAYERS;
+  },
+
   inBounds(l, r, c) {
-    return engineInBounds(CONFIG.BOARD.SIZE, CONFIG.BOARD.LAYERS, l, r, c);
+    return engineInBounds(this.getBoardSize(), this.getBoardLayers(), l, r, c);
   },
   
   isValidTile(l, r, c) {
@@ -921,8 +1104,8 @@ const utils = {
 
   getEngineState(currentPlayer = state.game.currentPlayer) {
     return {
-      size: CONFIG.BOARD.SIZE,
-      layers: CONFIG.BOARD.LAYERS,
+      size: this.getBoardSize(),
+      layers: this.getBoardLayers(),
       board: state.game.board,
       currentPlayer,
       turnsSinceProgress: state.game.turnsSinceProgress,
@@ -1041,11 +1224,13 @@ const board = {
     // Remove frame and base
     this.removeFrame();
     
-    for (let l = 0; l < CONFIG.BOARD.LAYERS; l++) {
+    const activeSize = utils.getBoardSize();
+    const activeLayers = utils.getBoardLayers();
+    for (let l = 0; l < activeLayers; l++) {
       const layer = [];
-      for (let r = 0; r < CONFIG.BOARD.SIZE; r++) {
+      for (let r = 0; r < activeSize; r++) {
         const row = [];
-        for (let c = 0; c < CONFIG.BOARD.SIZE; c++) {
+        for (let c = 0; c < activeSize; c++) {
           const isDark = (r + c + l) % 2 === 0;
           const material = isDark ? materials.darkTile : materials.lightTile;
           const tile = new THREE.Mesh(geometries.tile, material);
@@ -1070,8 +1255,8 @@ const board = {
   },
   
   createFrame() {
-    const size = CONFIG.BOARD.SIZE;
-    const postHeight = (CONFIG.BOARD.LAYERS - 1) * CONFIG.BOARD.GAP + 0.31;
+    const size = utils.getBoardSize();
+    const postHeight = (utils.getBoardLayers() - 1) * CONFIG.BOARD.GAP + 0.31;
     const postRadius = 0.15;
     const baseThickness = 0.3;
     const baseExtend = 0.5;
@@ -1124,8 +1309,8 @@ const board = {
   },
   
   updateBoardLayout() {
-    const size = CONFIG.BOARD.SIZE;
-    const layers = CONFIG.BOARD.LAYERS;
+    const size = utils.getBoardSize();
+    const layers = utils.getBoardLayers();
     const halfBoard = (size - 1) / 2;
     const stackHeight = (layers - 1) * CONFIG.BOARD.GAP;
     const spacing = size + (CONFIG.BOARD.LAYER_SPACING_2D ?? 2);
@@ -1205,7 +1390,7 @@ const pieces = {
   setup() {
     this.clearAll();
     
-    const initialState = createState(CONFIG.BOARD.SIZE, CONFIG.BOARD.LAYERS);
+    const initialState = createState(utils.getBoardSize(), utils.getBoardLayers());
     state.game.board = initialState.board;
     state.game.currentPlayer = initialState.currentPlayer;
     state.game.turnsSinceProgress = initialState.turnsSinceProgress;
@@ -1314,6 +1499,7 @@ const moves = {
   },
   
   async execute(move, sendToRemote = true, isRemote = false, isComputer = false) {
+    if (state.replay.active) return;
     if (state.game.isAnimating) return;
 
     // Restrict moves in multiplayer, vs Computer, or AI vs AI mode
@@ -1329,6 +1515,7 @@ const moves = {
 
     const sessionId = state.game.gameSessionId;
     const actingPlayer = state.game.currentPlayer;
+    const wasContinuation = state.game.mustContinueJump;
     state.game.isAnimating = true;
     visual.clearHint();
     if (state.game.hintInProgress) {
@@ -1416,6 +1603,7 @@ const moves = {
       }
       
       visual.clearHighlights();
+      replays.recordHop(from, to, wasContinuation);
       
       // Check for continued jumps using engine.js
       const furtherJumps = move.captures.length > 0
@@ -1435,6 +1623,7 @@ const moves = {
       } else {
         state.game.mustContinueJump = false;
         state.game.selectedPiece = null;
+        replays.persistCurrent();
         
         const nextPlayer = nextEngineState.currentPlayer;
         state.game.currentPlayer = nextPlayer;
@@ -1462,9 +1651,10 @@ const moves = {
   },
   
   undo() {
-    if (state.game.isAnimating || state.game.moveHistory.length === 0) return;
+    if (state.replay.active || state.game.isAnimating || state.game.moveHistory.length === 0) return;
     
     const last = state.game.moveHistory.pop();
+    replays.undoHop();
     const mesh = pieces.getMesh(last.to.l, last.to.r, last.to.c);
     
     if (mesh) {
@@ -1522,7 +1712,7 @@ const moves = {
 const visual = {
   getPosition(l, r, c) {
     if (CONFIG.VIEW_MODE === '2D') {
-      const spacing = CONFIG.BOARD.SIZE + (CONFIG.BOARD.LAYER_SPACING_2D ?? 2);
+      const spacing = utils.getBoardSize() + (CONFIG.BOARD.LAYER_SPACING_2D ?? 2);
       return { x: c + l * spacing, y: 0.15, z: r };
     }
     return { x: c, y: l * CONFIG.BOARD.GAP + 0.15, z: r };
@@ -2136,9 +2326,395 @@ const computer = {
   }
 };
 
+// ==================== REPLAYS ====================
+const replays = {
+  getCurrentMode() {
+    if (state.game.isMultiplayer) return 'online';
+    if (state.game.isAiVsAi) return 'aivai';
+    if (state.game.isVsComputer) return 'computer';
+    return 'local';
+  },
+
+  startRecording() {
+    this.persistCurrent();
+    state.game.currentReplay = createReplayRecord({
+      size: CONFIG.BOARD.SIZE,
+      layers: CONFIG.BOARD.LAYERS,
+      mode: this.getCurrentMode()
+    });
+  },
+
+  recordHop(from, to, wasContinuation) {
+    if (state.replay.active) return;
+    if (!state.game.currentReplay) {
+      state.game.currentReplay = createReplayRecord({
+        size: CONFIG.BOARD.SIZE,
+        layers: CONFIG.BOARD.LAYERS,
+        mode: this.getCurrentMode()
+      });
+    }
+    const list = state.game.currentReplay.moves;
+    if (wasContinuation && list.length > 0) {
+      list[list.length - 1].path.push({ l: to.l, r: to.r, c: to.c });
+    } else {
+      list.push({
+        from: { l: from.l, r: from.r, c: from.c },
+        path: [{ l: to.l, r: to.r, c: to.c }]
+      });
+    }
+  },
+
+  undoHop() {
+    if (!state.game.currentReplay) return;
+    const list = state.game.currentReplay.moves;
+    if (list.length === 0) return;
+    const lastMove = list[list.length - 1];
+    lastMove.path.pop();
+    if (lastMove.path.length === 0) {
+      list.pop();
+    }
+    state.game.currentReplay.result = null;
+    if (list.length > 0) {
+      saveReplay(state.game.currentReplay);
+    }
+  },
+
+  persistCurrent() {
+    if (state.replay.active) return;
+    if (state.game.currentReplay && state.game.currentReplay.moves.length > 0) {
+      saveReplay(state.game.currentReplay);
+    }
+  },
+
+  finishRecording(result) {
+    if (state.replay.active || !state.game.currentReplay) return;
+    state.game.currentReplay.result = result;
+    if (state.game.currentReplay.moves.length > 0) {
+      saveReplay(state.game.currentReplay);
+      state.game.lastCompletedReplay = state.game.currentReplay;
+    }
+  },
+
+  formatResult(result) {
+    if (!result) return 'In Progress';
+    if (result.winner === 'r') return 'Red Wins';
+    if (result.winner === 'b') return 'Black Wins';
+    if (result.draw) return `Draw (${result.draw})`;
+    return 'Finished';
+  },
+
+  showError(msg) {
+    if (!dom.replayError) return;
+    if (msg) {
+      dom.replayError.textContent = msg;
+      dom.replayError.classList.add('active');
+    } else {
+      dom.replayError.textContent = '';
+      dom.replayError.classList.remove('active');
+    }
+  },
+
+  setStatus(msg) {
+    if (dom.replayStatus) {
+      dom.replayStatus.textContent = msg || '';
+    }
+  },
+
+  renderList() {
+    if (!dom.replayList) return;
+    const saved = loadSavedReplays();
+    dom.replayList.innerHTML = '';
+    if (saved.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'replay-item-sub';
+      empty.textContent = 'No saved games yet. Play any mode to record a replay.';
+      dom.replayList.appendChild(empty);
+      return;
+    }
+
+    saved.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'replay-item';
+
+      const header = document.createElement('div');
+      header.className = 'replay-item-header';
+      const title = document.createElement('span');
+      const modeLabel = (item.mode || 'local').toUpperCase();
+      title.textContent = `${modeLabel} · ${item.size}x${item.size}x${item.layers} · ${this.formatResult(item.result)}`;
+      const count = document.createElement('span');
+      count.textContent = `${(item.moves || []).length} moves`;
+      header.appendChild(title);
+      header.appendChild(count);
+
+      const sub = document.createElement('div');
+      sub.className = 'replay-item-sub';
+      sub.textContent = item.createdAt ? new Date(item.createdAt).toLocaleString() : '';
+
+      const actions = document.createElement('div');
+      actions.className = 'replay-item-actions';
+
+      const watchBtn = document.createElement('button');
+      watchBtn.textContent = 'Watch';
+      watchBtn.addEventListener('click', () => {
+        const res = validateReplay(item);
+        if (!res.ok) {
+          this.showError(res.error);
+          return;
+        }
+        this.open(res);
+      });
+
+      const linkBtn = document.createElement('button');
+      linkBtn.textContent = 'Copy Link';
+      linkBtn.addEventListener('click', async () => {
+        await this.copyShareLink(item, msg => this.showError(msg));
+      });
+
+      const exportBtn = document.createElement('button');
+      exportBtn.textContent = 'Export';
+      exportBtn.addEventListener('click', () => {
+        this.downloadReplayFile(item);
+      });
+
+      actions.appendChild(watchBtn);
+      actions.appendChild(linkBtn);
+      actions.appendChild(exportBtn);
+
+      row.appendChild(header);
+      row.appendChild(sub);
+      row.appendChild(actions);
+      dom.replayList.appendChild(row);
+    });
+  },
+
+  openModal(errorMsg = '') {
+    this.showError(errorMsg);
+    this.renderList();
+    utils.showModal('replays');
+  },
+
+  open(validated) {
+    computer.cancel(true);
+    network.cleanup();
+    this.pause();
+
+    state.game.isMultiplayer = false;
+    state.game.isVsComputer = false;
+    state.game.isAiVsAi = false;
+
+    state.replay.active = true;
+    state.replay.data = validated.replay;
+    state.replay.moves = validated.moves;
+    state.replay.states = validated.states;
+    state.replay.size = validated.replay.size;
+    state.replay.layers = validated.replay.layers;
+    state.replay.index = 0;
+    state.replay.playing = false;
+
+    utils.hideAllModals();
+    this.showError('');
+    this.setStatus('');
+
+    pieces.clearAll();
+    visual.clearHighlights();
+    visual.clearHint();
+    board.create();
+
+    dom.undoBtn.style.display = 'none';
+    ui.updateHintButton();
+    ui.updateAiControls();
+    this.applySnapshot(0);
+    this.updateControls();
+  },
+
+  applySnapshot(idx) {
+    if (!state.replay.active) return;
+    const clamped = Math.max(0, Math.min(idx, state.replay.states.length - 1));
+    state.replay.index = clamped;
+    const snap = state.replay.states[clamped];
+
+    pieces.clearAll();
+    visual.clearHighlights();
+    visual.clearHint();
+
+    const size = state.replay.size;
+    const layers = state.replay.layers;
+    state.game.board = [];
+    for (let l = 0; l < layers; l++) {
+      const layer = [];
+      for (let r = 0; r < size; r++) {
+        const row = [];
+        for (let c = 0; c < size; c++) {
+          const cell = snap.board[l][r][c];
+          row.push(cell ? { c: cell.c, king: Boolean(cell.king) } : null);
+          if (cell) {
+            pieces.createMesh(cell.c, l, r, c, Boolean(cell.king));
+          }
+        }
+        layer.push(row);
+      }
+      state.game.board.push(layer);
+    }
+
+    state.game.currentPlayer = snap.currentPlayer;
+    state.game.turnsSinceProgress = snap.turnsSinceProgress;
+    state.game.positionCounts = snap.positionCounts;
+
+    if (clamped > 0 && state.replay.moves[clamped - 1]) {
+      visual.showHint(state.replay.moves[clamped - 1]);
+    }
+
+    ui.updateSidebar();
+    this.updateControls();
+  },
+
+  stepForward() {
+    if (!state.replay.active) return;
+    if (state.replay.index < state.replay.states.length - 1) {
+      this.applySnapshot(state.replay.index + 1);
+    }
+  },
+
+  stepBackward() {
+    if (!state.replay.active) return;
+    if (state.replay.index > 0) {
+      this.applySnapshot(state.replay.index - 1);
+    }
+  },
+
+  play() {
+    if (!state.replay.active) return;
+    if (state.replay.index >= state.replay.states.length - 1) {
+      this.applySnapshot(0);
+    }
+    state.replay.playing = true;
+    this.updateControls();
+    this.scheduleNextStep();
+  },
+
+  scheduleNextStep() {
+    if (state.replay.timer !== null) {
+      clearTimeout(state.replay.timer);
+      state.replay.timer = null;
+    }
+    if (!state.replay.active || !state.replay.playing) return;
+    const delay = Math.max(80, Math.round(800 / (state.replay.speed || 1)));
+    state.replay.timer = setTimeout(() => {
+      state.replay.timer = null;
+      if (!state.replay.active || !state.replay.playing) return;
+      if (state.replay.index < state.replay.states.length - 1) {
+        this.applySnapshot(state.replay.index + 1);
+        if (state.replay.index >= state.replay.states.length - 1) {
+          this.pause();
+        } else {
+          this.scheduleNextStep();
+        }
+      } else {
+        this.pause();
+      }
+    }, delay);
+  },
+
+  pause() {
+    state.replay.playing = false;
+    if (state.replay.timer !== null) {
+      clearTimeout(state.replay.timer);
+      state.replay.timer = null;
+    }
+    this.updateControls();
+  },
+
+  exit() {
+    this.pause();
+    if (state.replay.active) {
+      state.replay.active = false;
+      state.replay.data = null;
+      state.replay.moves = [];
+      state.replay.states = [];
+      state.replay.index = 0;
+      visual.clearHint();
+      if (window.location.hash.startsWith('#replay=')) {
+        try {
+          history.replaceState(null, '', window.location.pathname + window.location.search);
+        } catch {}
+      }
+    }
+    this.updateControls();
+  },
+
+  updateControls() {
+    if (!dom.buttons.replayControls) return;
+    const show = Boolean(state.replay.active);
+    dom.buttons.replayControls.classList.toggle('active', show);
+    if (!show) return;
+    const total = Math.max(0, state.replay.states.length - 1);
+    dom.replayStepLabel.textContent = `Move ${state.replay.index} / ${total}`;
+    dom.replayDimsLabel.textContent = `${state.replay.size}x${state.replay.size}x${state.replay.layers}`;
+    dom.buttons.replayPrev.disabled = state.replay.index <= 0;
+    dom.buttons.replayNext.disabled = state.replay.index >= total;
+    dom.buttons.replayPlay.textContent = state.replay.playing ? 'Pause' : 'Play';
+  },
+
+  async copyShareLink(replayObj, onMessage = msg => this.setStatus(msg)) {
+    const { hash, tooLong } = await encodeReplayHash(replayObj);
+    if (tooLong) {
+      onMessage('Replay is too long for a share link. Use Export File instead.');
+      return { ok: false, tooLong: true, hash };
+    }
+    const base = window.location.href.split('#')[0];
+    const url = `${base}${hash}`;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+        onMessage('Replay link copied!');
+      } else {
+        onMessage('Link ready in address bar.');
+      }
+    } catch {
+      onMessage('Link ready in address bar.');
+    }
+    return { ok: true, tooLong: false, url, hash };
+  },
+
+  downloadReplayFile(replayObj) {
+    const json = exportReplayJson(replayObj);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `checkers-replay-${replayObj.size}x${replayObj.size}x${replayObj.layers}-${replayObj.id || Date.now()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  },
+
+  async loadFromHash(hashStr) {
+    const res = await decodeReplayHash(hashStr);
+    if (!res.ok) {
+      this.openModal(res.error);
+      return res;
+    }
+    this.open(res);
+    return res;
+  },
+
+  loadFromJsonText(text) {
+    const res = importReplayJson(text);
+    if (!res.ok) {
+      this.openModal(res.error);
+      return res;
+    }
+    this.open(res);
+    return res;
+  }
+};
+
 // ==================== GAME LOGIC ====================
 const game = {
   returnToMainMenu() {
+    replays.exit();
+    replays.persistCurrent();
     computer.cancel(true);
     network.cleanup();
     ui.resetNewGameButtons();
@@ -2151,18 +2727,25 @@ const game = {
   },
 
   reset() {
+    if (state.replay.active) {
+      replays.pause();
+      replays.applySnapshot(0);
+      return;
+    }
     computer.cancel();
     state.game.currentPlayer = 'r';
     state.game.mustContinueJump = false;
     state.game.selectedPiece = null;
     state.game.moveHistory = [];
     state.game.aiPaused = false;
+    replays.startRecording();
     pieces.clearAll();
     visual.clearHighlights();
     board.create();
     pieces.setup();
     dom.undoBtn.style.display = (!state.game.isMultiplayer && !state.game.isVsComputer && !state.game.isAiVsAi) ? 'block' : 'none';
     ui.updateAiControls();
+    replays.updateControls();
     if (state.game.isAiVsAi) {
       computer.scheduleTurn(false);
     }
@@ -2192,11 +2775,12 @@ const game = {
 
   showDrawScreen(reason, isRemote = false) {
     computer.cancel();
+    replays.finishRecording({ draw: reason });
     let text;
     if (reason === 'repetition') {
       text = 'Draw — Threefold Repetition';
     } else if (reason === 'quiet-turns') {
-      const limit = quietTurnDrawLimit(CONFIG.BOARD.SIZE, CONFIG.BOARD.LAYERS);
+      const limit = quietTurnDrawLimit(utils.getBoardSize(), utils.getBoardLayers());
       text = `Draw — ${limit} Turns Without Capture or Promotion`;
     } else {
       text = 'Draw!';
@@ -2209,6 +2793,7 @@ const game = {
   
   showWinScreen(winner, isRemote = false) {
     computer.cancel();
+    replays.finishRecording({ winner });
     let text;
     if (state.game.isMultiplayer) {
       text = winner === state.game.myColor ? "You Won! 🎉" : `${state.player.opponentName} Wins! 🏆`;
@@ -2246,6 +2831,9 @@ const ui = {
     const redLabel = CONFIG.GAME.PLAYERS?.RED_NAME || "Red";
     const blackLabel = CONFIG.GAME.PLAYERS?.BLACK_NAME || "Black";
     const getPlayerName = (isMyColor, defaultLabel, color) => {
+      if (state.replay.active) {
+        return `${defaultLabel} (Replay)`;
+      }
       if (state.game.isAiVsAi) {
         const diffKey = color === 'r' ? state.game.aiRedDifficulty : state.game.aiBlackDifficulty;
         const diffLabel = computer.getDifficultyConfig(diffKey).label;
@@ -2786,7 +3374,8 @@ const pointer = new THREE.Vector2();
 function onClick(event) {
   if (state.game.isAnimating) return;
 
-  // Block input during opponent's turn in multiplayer, vs Computer, or AI vs AI mode
+  // Block input during replay, opponent's turn in multiplayer, vs Computer, or AI vs AI mode
+  if (state.replay.active) return;
   if (state.game.isAiVsAi) return;
   if (state.game.isMultiplayer && state.game.currentPlayer !== state.game.myColor) return;
   if (state.game.isVsComputer &&
@@ -3047,6 +3636,91 @@ dom.buttons.winMainMenu.addEventListener('click', () => {
   game.returnToMainMenu();
 });
 
+dom.buttons.winWatchReplay.addEventListener('click', () => {
+  const target = state.game.lastCompletedReplay || state.game.currentReplay;
+  if (!target || !target.moves || target.moves.length === 0) {
+    replays.openModal('No moves recorded for this game.');
+    return;
+  }
+  const res = validateReplay(target);
+  if (!res.ok) {
+    replays.openModal(res.error);
+    return;
+  }
+  replays.open(res);
+});
+
+dom.buttons.replays.addEventListener('click', () => {
+  replays.openModal();
+});
+
+dom.buttons.backFromReplays.addEventListener('click', () => {
+  replays.showError('');
+  utils.showModal('startup');
+});
+
+dom.buttons.loadReplayLink.addEventListener('click', async () => {
+  const val = dom.replayLinkInput.value.trim();
+  if (!val) {
+    replays.showError('Paste a #replay=... link first.');
+    return;
+  }
+  await replays.loadFromHash(val);
+});
+
+dom.buttons.importReplayFile.addEventListener('click', () => {
+  dom.replayFileInput.value = '';
+  dom.replayFileInput.click();
+});
+
+dom.replayFileInput.addEventListener('change', async () => {
+  const file = dom.replayFileInput.files && dom.replayFileInput.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    replays.loadFromJsonText(text);
+  } catch (err) {
+    replays.showError(`Could not read file: ${err instanceof Error ? err.message : String(err)}`);
+  }
+});
+
+dom.buttons.replayPrev.addEventListener('click', () => {
+  replays.pause();
+  replays.stepBackward();
+});
+
+dom.buttons.replayNext.addEventListener('click', () => {
+  replays.pause();
+  replays.stepForward();
+});
+
+dom.buttons.replayPlay.addEventListener('click', () => {
+  if (state.replay.playing) replays.pause();
+  else replays.play();
+});
+
+dom.buttons.replaySpeed.addEventListener('change', () => {
+  state.replay.speed = parseFloat(dom.buttons.replaySpeed.value) || 1;
+  if (state.replay.playing) replays.scheduleNextStep();
+});
+
+dom.buttons.replayShare.addEventListener('click', async () => {
+  if (!state.replay.data) return;
+  await replays.copyShareLink(state.replay.data);
+});
+
+dom.buttons.replayExport.addEventListener('click', () => {
+  if (!state.replay.data) return;
+  replays.downloadReplayFile(state.replay.data);
+  replays.setStatus('Replay file exported.');
+});
+
+window.addEventListener('hashchange', () => {
+  if (window.location.hash.startsWith('#replay=')) {
+    replays.loadFromHash(window.location.hash);
+  }
+});
+
 window.addEventListener('beforeunload', () => {
   computer.cancel();
 });
@@ -3178,6 +3852,9 @@ function animate() {
 board.create();
 pieces.setup();
 animate();
+if (window.location.hash.startsWith('#replay=')) {
+  replays.loadFromHash(window.location.hash);
+}
 </script>
 </body>
 </html>
