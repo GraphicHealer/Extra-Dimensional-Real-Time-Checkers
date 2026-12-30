@@ -3980,6 +3980,14 @@ window.addEventListener('load', () => {
   utils.setFavicon(state.game?.currentPlayer === 'b' ? 'black' : 'red');
 });
 
+// Play the move sound when clicking buttons on the main menu (not in-game buttons)
+dom.modals.startup.addEventListener('click', (event) => {
+  const btn = event.target.closest('button');
+  if (!btn || btn.disabled) return;
+  dom.sfx.move.currentTime = 0;
+  dom.sfx.move.play().catch(e => console.log('Audio play failed:', e));
+});
+
 // Menu buttons
 dom.buttons.local.addEventListener('click', () => {
   utils.hideAllModals();
