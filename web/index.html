@@ -1026,7 +1026,8 @@ const state = {
     hintMeshes: [],
     rotation2D: 0,
     framePosts: [],
-    baseBoard: null
+    baseBoard: null,
+    snowDrifts: []
   },
   audio: {
     muted: Boolean(CONFIG.AUDIO?.MUTED_BY_DEFAULT)
@@ -1127,9 +1128,45 @@ const dom = {
   }
 };
 
+// ==================== SEASONAL HOLIDAY THEME ====================
+const holiday = (() => {
+  const cfg = CONFIG.HOLIDAY?.CHRISTMAS || {};
+  const urlTheme = new URLSearchParams(window.location.search).get('theme')?.toLowerCase();
+  let isChristmas = false;
+
+  if (urlTheme === 'christmas') {
+    isChristmas = true;
+  } else if (urlTheme === 'default') {
+    isChristmas = false;
+  } else if (cfg.ENABLED !== false) {
+    const now = new Date();
+    const month = now.getMonth() + 1; // 1-12
+    const day = now.getDate();        // 1-31
+    const startMonth = cfg.START_MONTH ?? 12;
+    const startDay = cfg.START_DAY ?? 1;
+    const endMonth = cfg.END_MONTH ?? 1;
+    const endDay = cfg.END_DAY ?? 7;
+    const curKey = month * 100 + day;
+    const startKey = startMonth * 100 + startDay;
+    const endKey = endMonth * 100 + endDay;
+    isChristmas = startKey <= endKey
+      ? (curKey >= startKey && curKey <= endKey)
+      : (curKey >= startKey || curKey <= endKey);
+  }
+
+  return {
+    isChristmas,
+    config: cfg
+  };
+})();
+
 // ==================== THREE.JS SETUP ====================
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(CONFIG.COLORS.SCENE_BACKGROUND ?? 0x202020);
+scene.background = new THREE.Color(
+  holiday.isChristmas
+    ? (holiday.config.SCENE_BACKGROUND ?? 0x101b29)
+    : (CONFIG.COLORS.SCENE_BACKGROUND ?? 0x202020)
+);
 
 const camera = new THREE.PerspectiveCamera(
   60, 
@@ -1159,6 +1196,9 @@ const geometries = {
   piece: new THREE.CylinderGeometry(0.4, 0.4, 0.2, 32),
   tile: new THREE.BoxGeometry(CONFIG.BOARD.TILE_SIZE, 0.1, CONFIG.BOARD.TILE_SIZE),
   kingBand: new THREE.TorusGeometry(0.25, 0.03, 16, 100),
+  santaHatBrim: new THREE.TorusGeometry(0.27, 0.055, 12, 28),
+  santaHatCone: new THREE.ConeGeometry(0.25, 0.44, 24),
+  santaHatPom: new THREE.SphereGeometry(0.08, 14, 14),
   validMove: new THREE.CylinderGeometry(0.35, 0.35, 0.15, 32)
 };
 
@@ -1166,6 +1206,21 @@ const materials = {
   red: new THREE.MeshPhongMaterial({ color: CONFIG.COLORS.RED }),
   black: new THREE.MeshPhongMaterial({ color: CONFIG.COLORS.BLACK }),
   gold: new THREE.MeshPhongMaterial({ color: CONFIG.COLORS.GOLD }),
+  santaRed: new THREE.MeshPhongMaterial({
+    color: holiday.config.SANTA_HAT_RED ?? 0xd62828,
+    shininess: 20
+  }),
+  santaWhite: new THREE.MeshPhongMaterial({
+    color: holiday.config.SANTA_HAT_WHITE ?? 0xfafafa,
+    emissive: 0x111622,
+    shininess: 12
+  }),
+  snowDrift: new THREE.MeshPhongMaterial({
+    color: 0xf4f8ff,
+    emissive: 0x0b1522,
+    specular: 0x556677,
+    shininess: 14
+  }),
   validMove: new THREE.MeshPhongMaterial({ 
     color: CONFIG.COLORS.VALID_MOVE, 
     transparent: true, 
@@ -1393,8 +1448,138 @@ const board = {
       (size - 1) / 2
     );
     scene.add(state.scene.baseBoard);
+
+    if (holiday.isChristmas) {
+      this.createSnowDrifts(size, baseThickness, baseExtend);
+    }
   },
-  
+
+  createSnowDrifts(size, baseThickness, baseExtend) {
+    const baseTopY = -baseThickness / 2 - 0.1 + baseThickness / 2; // -0.10 (top of wood base)
+    const noopRaycast = () => {};
+
+    // Deterministic pseudo-random helper so drifts look organic and consistent
+    const makeRng = (seed) => {
+      let s = seed >>> 0;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 0xffffffff;
+      };
+    };
+
+    // Sculpt a single wind-swept snow drift mound with asymmetric slope & organic silhouette
+    const addDriftMound = (cx, cz, lenX, lenZ, height, yaw, seed) => {
+      const geo = new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const angle = Math.atan2(z, x);
+        // Organic scalloped footprint + windblown crest skew along +x
+        const wobble = 1 + 0.16 * Math.sin(angle * 2 + seed) + 0.10 * Math.cos(angle * 3 - seed * 1.3);
+        const windSkew = x * 0.22 * y;
+        // Soft S-curve profile so edges feather gently into the wood
+        const softY = Math.pow(Math.max(0, y), 1.18) * (0.88 + 0.18 * Math.sin(x * 2.1 + seed));
+        pos.setXYZ(
+          i,
+          (x * wobble + windSkew) * (lenX / 2),
+          softY * height,
+          (z * wobble) * (lenZ / 2)
+        );
+      }
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, materials.snowDrift);
+      mesh.position.set(cx, baseTopY - 0.008, cz);
+      mesh.rotation.y = yaw;
+      mesh.raycast = noopRaycast;
+      scene.add(mesh);
+      state.scene.snowDrifts.push(mesh);
+    };
+
+    const rng = makeRng(20261225);
+    const rimCenter = -0.5 - baseExtend * 0.52; // -0.76 (strictly on wood rim, outside tiles)
+    const rimFarCenter = (size - 0.5) + baseExtend * 0.52; // size - 0.5 + 0.26
+
+    // Scatter organic windblown snow drifts along each of the 4 exposed wood rim edges,
+    // leaving natural gaps of warm bare wood visible between drifts
+    const buildEdgeDrifts = (axis, fixedCoord, dirSign, sideSeed) => {
+      const numClusters = Math.max(3, Math.round(size * 0.55));
+      for (let i = 0; i < numClusters; i++) {
+        const t = (i + 0.25 + rng() * 0.55) / numClusters;
+        const along = -0.35 + t * (size - 0.3);
+        const len = 0.75 + rng() * 1.35;
+        const width = 0.26 + rng() * 0.18; // Stays cleanly within the 0.50 wood rim
+        const height = 0.08 + rng() * 0.13;
+        const lateralJitter = (rng() - 0.5) * 0.06;
+        const cx = axis === 'x' ? along : fixedCoord + lateralJitter;
+        const cz = axis === 'z' ? along : fixedCoord + lateralJitter;
+        const yaw = (axis === 'x' ? 0 : Math.PI / 2) + (rng() - 0.5) * 0.16;
+        addDriftMound(cx, cz, len, width, height, yaw, sideSeed + i * 2.1);
+
+        // Add a smaller secondary wind-tail lobe overlapping 60% of clusters
+        if (rng() > 0.35) {
+          const tailOffset = (rng() > 0.5 ? 1 : -1) * (len * 0.38);
+          const tailX = axis === 'x' ? cx + tailOffset : cx + dirSign * 0.03;
+          const tailZ = axis === 'z' ? cz + tailOffset : cz + dirSign * 0.03;
+          addDriftMound(
+            tailX,
+            tailZ,
+            len * (0.45 + rng() * 0.25),
+            width * (0.65 + rng() * 0.25),
+            height * (0.55 + rng() * 0.25),
+            yaw + (rng() - 0.5) * 0.2,
+            sideSeed + i * 3.7 + 1.1
+          );
+        }
+      }
+    };
+
+    buildEdgeDrifts('x', rimCenter, -1, 1.3);
+    buildEdgeDrifts('x', rimFarCenter, 1, 4.7);
+    buildEdgeDrifts('z', rimCenter, -1, 8.1);
+    buildEdgeDrifts('z', rimFarCenter, 1, 11.5);
+
+    // Taller, wind-banked snow piles nestled naturally against the 4 corner wood posts
+    const corners = [
+      [-baseExtend, -baseExtend, -1, -1, 0.5],
+      [size - 1 + baseExtend, -baseExtend, 1, -1, 2.2],
+      [-baseExtend, size - 1 + baseExtend, -1, 1, 3.9],
+      [size - 1 + baseExtend, size - 1 + baseExtend, 1, 1, 5.6]
+    ];
+    corners.forEach(([px, pz, sx, sz, seed]) => {
+      // Main bank hugging the outside of the corner post (shifted slightly outward from tiles)
+      addDriftMound(
+        px + sx * 0.14,
+        pz + sz * 0.14,
+        0.62 + rng() * 0.18,
+        0.58 + rng() * 0.18,
+        0.20 + rng() * 0.07,
+        rng() * Math.PI,
+        seed
+      );
+      // Tapered windward/leeward tails extending along both adjacent wood edges
+      addDriftMound(
+        px - sx * 0.45,
+        pz + sz * 0.22,
+        0.85 + rng() * 0.35,
+        0.34 + rng() * 0.10,
+        0.13 + rng() * 0.05,
+        0,
+        seed + 1.4
+      );
+      addDriftMound(
+        px + sx * 0.22,
+        pz - sz * 0.45,
+        0.85 + rng() * 0.35,
+        0.34 + rng() * 0.10,
+        0.13 + rng() * 0.05,
+        Math.PI / 2,
+        seed + 2.8
+      );
+    });
+  },
+
   removeFrame() {
     // Remove posts
     state.scene.framePosts.forEach(post => {
@@ -1402,7 +1587,14 @@ const board = {
       post.geometry.dispose();
     });
     state.scene.framePosts = [];
-    
+
+    // Remove seasonal snow drifts
+    state.scene.snowDrifts.forEach(drift => {
+      scene.remove(drift);
+      drift.geometry.dispose();
+    });
+    state.scene.snowDrifts = [];
+
     // Remove base
     if (state.scene.baseBoard) {
       scene.remove(state.scene.baseBoard);
@@ -1492,6 +1684,9 @@ const board = {
     }
     
     controls.update();
+    if (holiday.isChristmas) {
+      christmasSnow.recenter();
+    }
     if (dom.rotate2dBtn) {
       dom.rotate2dBtn.style.display = CONFIG.VIEW_MODE === '2D' ? 'flex' : 'none';
     }
@@ -1553,13 +1748,42 @@ const pieces = {
     state.scene.pieceMeshes = {};
   },
   
-  addKingBand(mesh) {
-    if (mesh.userData.kingBand) return;
+  createKingCrown() {
+    if (holiday.isChristmas) {
+      const hat = new THREE.Group();
+      const noopRaycast = () => {};
+
+      const brim = new THREE.Mesh(geometries.santaHatBrim, materials.santaWhite);
+      brim.rotation.x = Math.PI / 2;
+      brim.position.y = 0.04;
+      brim.raycast = noopRaycast;
+      hat.add(brim);
+
+      const cone = new THREE.Mesh(geometries.santaHatCone, materials.santaRed);
+      cone.position.set(0.04, 0.24, 0);
+      cone.rotation.z = -0.22;
+      cone.raycast = noopRaycast;
+      hat.add(cone);
+
+      const pom = new THREE.Mesh(geometries.santaHatPom, materials.santaWhite);
+      pom.position.set(0.10, 0.46, 0);
+      pom.raycast = noopRaycast;
+      hat.add(pom);
+
+      return hat;
+    }
+
     const band = new THREE.Mesh(geometries.kingBand, materials.gold);
     band.rotation.x = Math.PI / 2;
-    band.position.y = 0.1;
-    mesh.add(band);
-    mesh.userData.kingBand = band;
+    return band;
+  },
+
+  addKingBand(mesh) {
+    if (mesh.userData.kingBand) return;
+    const crown = this.createKingCrown();
+    crown.position.y = 0.1;
+    mesh.add(crown);
+    mesh.userData.kingBand = crown;
   },
   
   removeKingBand(mesh) {
@@ -2095,35 +2319,38 @@ const animations = {
   
   crownKing(mesh, duration = CONFIG.ANIMATION?.CROWN_DURATION_MS ?? 300) {
     return new Promise(resolve => {
-      // Create the crown band
-      const band = new THREE.Mesh(geometries.kingBand, materials.gold);
-      band.rotation.x = Math.PI / 2;
-      
+      // Create the king crown (Santa hat during Christmas theme, gold ring otherwise)
+      const band = pieces.createKingCrown();
+
       // Start above the piece, small scale
       band.position.y = 0.8;
       band.scale.set(0.1, 0.1, 0.1);
       mesh.add(band);
       mesh.userData.kingBand = band;
-      
-      const start = { 
-        y: 0.8, 
+
+      const start = {
+        y: 0.8,
         scale: 0.1,
         rotation: 0
       };
-      
-      const target = { 
-        y: 0.1, 
+
+      const target = {
+        y: 0.1,
         scale: 1,
         rotation: Math.PI * 2 // Full rotation as it descends
       };
-      
+
       new TWEEN.Tween(start)
         .to(target, duration)
         .easing(TWEEN.Easing.Circular.Out) // Adds a nice bounce effect
         .onUpdate(() => {
           band.position.y = start.y;
           band.scale.set(start.scale, start.scale, start.scale);
-          band.rotation.z = start.rotation; // Spin as it falls
+          if (holiday.isChristmas) {
+            band.rotation.y = start.rotation;
+          } else {
+            band.rotation.z = start.rotation;
+          }
         })
         .onComplete(() => resolve())
         .start();
@@ -3996,11 +4223,143 @@ if (autoRoom && !window.location.hash.startsWith('#replay=')) {
   }, 300);
 }
 
+// ==================== CHRISTMAS FALLING SNOW ====================
+const christmasSnow = {
+  points: null,
+  velocities: null,
+  phases: null,
+  bounds: { minX: -8, maxX: 16, minY: -4, maxY: 16, minZ: -8, maxZ: 16 },
+  clock: 0,
+
+  createTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 32;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    grad.addColorStop(0.45, 'rgba(240, 248, 255, 0.85)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 32, 32);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    return tex;
+  },
+
+  computeBounds() {
+    const size = utils.getBoardSize();
+    const layers = utils.getBoardLayers();
+    if (CONFIG.VIEW_MODE === '2D') {
+      const spacing = size + (CONFIG.BOARD.LAYER_SPACING_2D ?? 2);
+      const totalWidth = (layers - 1) * spacing + size;
+      return {
+        minX: -6,
+        maxX: totalWidth + 6,
+        minY: -2,
+        maxY: 14,
+        minZ: -6,
+        maxZ: size + 6
+      };
+    }
+    const topY = (layers - 1) * CONFIG.BOARD.GAP;
+    return {
+      minX: -6,
+      maxX: size + 6,
+      minY: -3,
+      maxY: topY + 11,
+      minZ: -6,
+      maxZ: size + 6
+    };
+  },
+
+  init() {
+    if (!holiday.isChristmas || this.points) return;
+    const count = Math.max(50, Math.min(2000, holiday.config.SNOW_COUNT ?? 420));
+    const baseSpeed = holiday.config.SNOW_SPEED ?? 0.035;
+    this.bounds = this.computeBounds();
+
+    const positions = new Float32Array(count * 3);
+    this.velocities = new Float32Array(count);
+    this.phases = new Float32Array(count);
+    const b = this.bounds;
+
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = b.minX + Math.random() * (b.maxX - b.minX);
+      positions[i * 3 + 1] = b.minY + Math.random() * (b.maxY - b.minY);
+      positions[i * 3 + 2] = b.minZ + Math.random() * (b.maxZ - b.minZ);
+      this.velocities[i] = baseSpeed * (0.65 + Math.random() * 0.85);
+      this.phases[i] = Math.random() * Math.PI * 2;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+    const mat = new THREE.PointsMaterial({
+      map: this.createTexture(),
+      color: 0xffffff,
+      size: 0.24,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false
+    });
+
+    this.points = new THREE.Points(geo, mat);
+    this.points.raycast = () => {};
+    scene.add(this.points);
+  },
+
+  recenter() {
+    if (!this.points) return;
+    const oldB = this.bounds;
+    const newB = this.computeBounds();
+    this.bounds = newB;
+    const pos = this.points.geometry.attributes.position;
+    const oldSpanX = Math.max(1, oldB.maxX - oldB.minX);
+    const oldSpanY = Math.max(1, oldB.maxY - oldB.minY);
+    const oldSpanZ = Math.max(1, oldB.maxZ - oldB.minZ);
+    for (let i = 0; i < pos.count; i++) {
+      const nx = (pos.getX(i) - oldB.minX) / oldSpanX;
+      const ny = (pos.getY(i) - oldB.minY) / oldSpanY;
+      const nz = (pos.getZ(i) - oldB.minZ) / oldSpanZ;
+      pos.setXYZ(
+        i,
+        newB.minX + nx * (newB.maxX - newB.minX),
+        newB.minY + ny * (newB.maxY - newB.minY),
+        newB.minZ + nz * (newB.maxZ - newB.minZ)
+      );
+    }
+    pos.needsUpdate = true;
+  },
+
+  update() {
+    if (!this.points) return;
+    this.clock += 0.015;
+    const pos = this.points.geometry.attributes.position;
+    const b = this.bounds;
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i) + Math.sin(this.clock + this.phases[i]) * 0.004;
+      let y = pos.getY(i) - this.velocities[i];
+      let z = pos.getZ(i) + Math.cos(this.clock * 0.8 + this.phases[i]) * 0.003;
+      if (y < b.minY) {
+        y = b.maxY;
+        x = b.minX + Math.random() * (b.maxX - b.minX);
+        z = b.minZ + Math.random() * (b.maxZ - b.minZ);
+      }
+      pos.setXYZ(i, x, y, z);
+    }
+    pos.needsUpdate = true;
+  }
+};
+
 // ==================== ANIMATION LOOP ====================
 function animate() {
   requestAnimationFrame(animate);
   TWEEN.update();
   controls.update();
+  if (holiday.isChristmas) {
+    christmasSnow.update();
+  }
   if (state.scene.outlineMesh && state.scene.outlineMesh.userData.arrow) {
     const arrow = state.scene.outlineMesh.userData.arrow
     arrow.lookAt(camera.position);
@@ -4012,6 +4371,7 @@ function animate() {
 // ==================== INITIALIZATION ====================
 board.create();
 pieces.setup();
+christmasSnow.init();
 animate();
 if (window.location.hash.startsWith('#replay=')) {
   replays.loadFromHash(window.location.hash);

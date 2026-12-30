@@ -100,6 +100,21 @@ const CONFIG = {
     MUTED_BY_DEFAULT: false
   },
 
+  HOLIDAY: {
+    CHRISTMAS: {
+      ENABLED: true,             // Set false to disable seasonal theme
+      START_MONTH: 12,           // 1-based month (December)
+      START_DAY: 1,
+      END_MONTH: 1,              // 1-based month (January)
+      END_DAY: 7,                // End of first week of January (inclusive)
+      SNOW_COUNT: 420,
+      SNOW_SPEED: 0.035,
+      SCENE_BACKGROUND: 0x101b29,
+      SANTA_HAT_RED: 0xd62828,
+      SANTA_HAT_WHITE: 0xfafafa
+    }
+  },
+
   WS_URL: 'wss://edrtcheckers.graphichealer.com',
   // WS_URL: 'ws://localhost:3000',
 
