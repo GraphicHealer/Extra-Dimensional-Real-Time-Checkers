@@ -1737,10 +1737,6 @@ const computer = {
     // Ignore stale results after New Game or leaving
     if (sessionId !== state.game.gameSessionId || requestId !== state.game.aiRequestId) return;
 
-    console.log(
-      `[AI ${difficultyConfig.label}] depth=${result.depthReached}, positions=${result.positionsSearched}, time=${result.timeMs.toFixed(1)}ms`
-    );
-
     const chosen = result.move;
     if (!chosen) {
       state.game.computerTurnInProgress = false;

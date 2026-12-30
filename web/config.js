@@ -77,7 +77,7 @@ const CONFIG = {
       },
       hard: {
         label: 'Hard',
-        maxDepth: 8,
+        maxDepth: 5,
         maxTimeMs: 3000,
         weakMoveChance: 0,
         scoreTolerance: 0
