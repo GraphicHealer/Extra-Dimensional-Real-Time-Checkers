@@ -941,37 +941,50 @@ function evaluateFlat(pos, ply = 0, checkBlocked = false, evalW = null) {
   const redGuardScore = blackMen > 0 ? redBackGuards * w.backRow : 0;
   const blackGuardScore = redMen > 0 ? blackBackGuards * w.backRow : 0;
 
-  // King pursuit: reward kings for closing 3D distance to enemy pieces instead of shuffling
+  // King pursuit: reward kings for closing 3D distance to enemy pieces instead of shuffling.
+  // Use pure material (excluding advancement) so an advanced enemy man cannot mask a material lead.
+  // When one side leads, only the leading side gets pursuit so the trailing side cannot cancel it out.
   let redPursuit = 0;
   let blackPursuit = 0;
   const maxDist = geo.maxManhattanDist;
-  if (w.kingPursuit > 0 && (redKingN > 0 || blackKingN > 0)) {
-    const redMatAdvantage = pos.redEval - pos.blackEval;
-    const redChaseW = w.kingPursuit + (redMatAdvantage > 50 ? w.endgameEngagement : 0);
-    const blackChaseW = w.kingPursuit + (redMatAdvantage < -50 ? w.endgameEngagement : 0);
+  const isLoneKingEndgame = redN === 1 && blackN === 1 && redKingN === 1 && blackKingN === 1;
+  if (w.kingPursuit > 0 && !isLoneKingEndgame && (redKingN > 0 || blackKingN > 0)) {
+    const redPureMat = redMen * EVAL_WEIGHTS.MAN + redKingN * EVAL_WEIGHTS.KING;
+    const blackPureMat = blackMen * EVAL_WEIGHTS.MAN + blackKingN * EVAL_WEIGHTS.KING;
+    const pureMatDiff = redPureMat - blackPureMat;
+    const redChaseW = pureMatDiff > 0
+      ? w.kingPursuit + w.endgameEngagement
+      : (pureMatDiff === 0 ? w.kingPursuit : 0);
+    const blackChaseW = pureMatDiff < 0
+      ? w.kingPursuit + w.endgameEngagement
+      : (pureMatDiff === 0 ? w.kingPursuit : 0);
 
-    for (let i = 0; i < redKingN; i++) {
-      const kSq = evalRedKings[i];
-      const kl = sqToL[kSq], kr = sqToR[kSq], kc = sqToC[kSq];
-      let minDist = maxDist;
-      for (let j = 0; j < blackN; j++) {
-        const eSq = evalBlackSq[j];
-        const d = Math.abs(kl - sqToL[eSq]) + Math.abs(kr - sqToR[eSq]) + Math.abs(kc - sqToC[eSq]);
-        if (d < minDist) minDist = d;
+    if (redChaseW > 0) {
+      for (let i = 0; i < redKingN; i++) {
+        const kSq = evalRedKings[i];
+        const kl = sqToL[kSq], kr = sqToR[kSq], kc = sqToC[kSq];
+        let minDist = maxDist;
+        for (let j = 0; j < blackN; j++) {
+          const eSq = evalBlackSq[j];
+          const d = Math.abs(kl - sqToL[eSq]) + Math.abs(kr - sqToR[eSq]) + Math.abs(kc - sqToC[eSq]);
+          if (d < minDist) minDist = d;
+        }
+        redPursuit += (maxDist - minDist) * redChaseW;
       }
-      redPursuit += (maxDist - minDist) * redChaseW;
     }
 
-    for (let i = 0; i < blackKingN; i++) {
-      const kSq = evalBlackKings[i];
-      const kl = sqToL[kSq], kr = sqToR[kSq], kc = sqToC[kSq];
-      let minDist = maxDist;
-      for (let j = 0; j < redN; j++) {
-        const eSq = evalRedSq[j];
-        const d = Math.abs(kl - sqToL[eSq]) + Math.abs(kr - sqToR[eSq]) + Math.abs(kc - sqToC[eSq]);
-        if (d < minDist) minDist = d;
+    if (blackChaseW > 0) {
+      for (let i = 0; i < blackKingN; i++) {
+        const kSq = evalBlackKings[i];
+        const kl = sqToL[kSq], kr = sqToR[kSq], kc = sqToC[kSq];
+        let minDist = maxDist;
+        for (let j = 0; j < redN; j++) {
+          const eSq = evalRedSq[j];
+          const d = Math.abs(kl - sqToL[eSq]) + Math.abs(kr - sqToR[eSq]) + Math.abs(kc - sqToC[eSq]);
+          if (d < minDist) minDist = d;
+        }
+        blackPursuit += (maxDist - minDist) * blackChaseW;
       }
-      blackPursuit += (maxDist - minDist) * blackChaseW;
     }
   }
 
