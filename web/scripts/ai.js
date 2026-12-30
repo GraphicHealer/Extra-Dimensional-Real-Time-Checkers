@@ -262,7 +262,7 @@ function getGeometry(size, layers) {
     for (let dl = -1; dl <= 1; dl++) {
       const nl = l + dl;
       if (nl < 0 || nl >= layers) continue;
-      for (let dc = -1; dc <= 1; dc += 2) {
+      for (let dc = -1; dc <= 1; dc++) {
         const nc = c + dc;
         if (nc < 0 || nc >= size) continue;
         // Backing square for Red (behind Red, row + 1)
