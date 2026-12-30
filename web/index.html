@@ -2196,14 +2196,16 @@ const computer = {
   pauseAiVsAi() {
     if (!state.game.isAiVsAi) return;
     state.game.aiPaused = true;
-    if (state.game.computerMoveTimeout !== null) {
-      clearTimeout(state.game.computerMoveTimeout);
-      state.game.computerMoveTimeout = null;
-    }
-    if (state.game.computerTurnInProgress && !state.game.isAnimating) {
-      state.game.aiRequestId++;
-      this.terminateWorker();
-      state.game.computerTurnInProgress = false;
+    if (!state.game.mustContinueJump && !state.game.isAnimating) {
+      if (state.game.computerMoveTimeout !== null) {
+        clearTimeout(state.game.computerMoveTimeout);
+        state.game.computerMoveTimeout = null;
+      }
+      if (state.game.computerTurnInProgress) {
+        state.game.aiRequestId++;
+        this.terminateWorker();
+        state.game.computerTurnInProgress = false;
+      }
     }
     ui.updateAiControls();
   },
