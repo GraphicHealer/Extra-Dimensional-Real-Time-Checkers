@@ -387,16 +387,16 @@ button:disabled {
     padding-top: 6px;
   }
 
-  #newGameBtn,
-  #undoBtn {
+  #sidebarButtons button {
     flex: 1;
-    padding: 10px;
+    padding: 10px 6px;
+    font-size: 13px;
+    white-space: nowrap;
   }
 
   #helpButton,
   #viewToggle,
-  #muteButton,
-  #signalIndicator {
+  #muteButton {
     bottom: 10px;
     width: 45px;
     height: 45px;
@@ -417,8 +417,11 @@ button:disabled {
   }
 
   #signalIndicator {
-    right: 0px;
-    top: 0px;
+    width: 45px;
+    height: 45px;
+    right: 10px;
+    top: 10px;
+    bottom: auto;
   }
   
   #signalIndicator svg {
@@ -480,6 +483,7 @@ button:disabled {
     <div id="sidebarButtons">
       <button id="newGameBtn">New Game</button>
       <button id="undoBtn">Undo Move</button>
+      <button id="mainMenuBtn">Main Menu</button>
     </div>
   </div>
 </div>
@@ -546,6 +550,7 @@ button:disabled {
 <div id="waitingModal" class="modal">
   <h1>Waiting for opponent...</h1>
   <p id="waitingCode"></p>
+  <button id="cancelWaitingBtn">Cancel</button>
 </div>
 
 <div id="disconnectedModal" class="modal">
@@ -673,6 +678,7 @@ const dom = {
   blackProfile: document.getElementById('playerBlack'),
   newGameBtn: document.getElementById('newGameBtn'),
   undoBtn: document.getElementById('undoBtn'),
+  mainMenuBtn: document.getElementById('mainMenuBtn'),
   waitingCode: document.getElementById('waitingCode'),
   
   modals: {
@@ -699,6 +705,7 @@ const dom = {
     joinPrivate: document.getElementById('joinPrivateBtn'),
     privateInput: document.getElementById('privateGameId'),
     back: document.getElementById('backBtn'),
+    cancelWaiting: document.getElementById('cancelWaitingBtn'),
     winNewGame: document.getElementById('winNewGameBtn'),
     winMainMenu: document.getElementById('winMainMenuBtn')
   },
@@ -1765,6 +1772,16 @@ const computer = {
 
 // ==================== GAME LOGIC ====================
 const game = {
+  returnToMainMenu() {
+    computer.cancel();
+    network.cleanup();
+    ui.resetNewGameButtons();
+    state.game.isMultiplayer = false;
+    state.game.isVsComputer = false;
+    this.reset();
+    utils.showModal('startup');
+  },
+
   reset() {
     computer.cancel();
     state.game.currentPlayer = 'r';
@@ -1864,8 +1881,9 @@ const ui = {
     [dom.newGameBtn, dom.buttons.winNewGame].forEach(btn => {
       btn.disabled = false;
       btn.style.backgroundColor = '';
-      btn.textContent = 'New Game';
     });
+    dom.newGameBtn.textContent = 'New Game';
+    dom.buttons.winNewGame.textContent = 'Rematch (New Game)';
   },
   
   showNewGamePrompt() {
@@ -1925,10 +1943,7 @@ const network = {
       case 'opponentDisconnected':
         utils.showModal('disconnected');
         setTimeout(() => {
-          utils.showModal('startup');
-          dom.undoBtn.style.display = 'block';
-          state.game.isMultiplayer = false;
-          game.reset();
+          game.returnToMainMenu();
         }, 5000);
         break;
 
@@ -2425,7 +2440,15 @@ dom.buttons.webrtc.addEventListener('click', () => {
 });
 
 dom.buttons.back.addEventListener('click', () => {
+  network.cleanup();
+  state.game.isMultiplayer = false;
   utils.showModal('startup');
+});
+
+dom.buttons.cancelWaiting.addEventListener('click', () => {
+  network.cleanup();
+  dom.waitingCode.innerHTML = '';
+  utils.showModal('webrtc');
 });
 
 dom.buttons.public.addEventListener('click', () => {
@@ -2514,19 +2537,17 @@ dom.undoBtn.addEventListener('click', () => {
   moves.undo();
 });
 
+dom.mainMenuBtn.addEventListener('click', () => {
+  game.returnToMainMenu();
+});
+
 dom.buttons.winNewGame.addEventListener('click', () => {
   utils.hideAllModals();
   network.requestNewGame(dom.buttons.winNewGame);
 });
 
 dom.buttons.winMainMenu.addEventListener('click', () => {
-  computer.cancel();
-  network.cleanup();
-  utils.showModal('startup');
-  ui.resetNewGameButtons();
-  state.game.isMultiplayer = false;
-  state.game.isVsComputer = false;
-  game.reset();
+  game.returnToMainMenu();
 });
 
 window.addEventListener('beforeunload', () => {
@@ -2553,6 +2574,12 @@ dom.helpClose.addEventListener('click', () => {
 
 dom.helpOverlay.addEventListener('click', (e) => {
   if (e.target === dom.helpOverlay) {
+    dom.helpOverlay.classList.remove('active');
+  }
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && dom.helpOverlay.classList.contains('active')) {
     dom.helpOverlay.classList.remove('active');
   }
 });
