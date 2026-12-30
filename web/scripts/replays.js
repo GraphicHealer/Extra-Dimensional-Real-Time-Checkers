@@ -11,6 +11,11 @@ export const SUPPORTED_RULES_VERSIONS = [1];
 export const REPLAY_STORAGE_KEY = 'edrtc_replays_v1';
 export const MAX_SAVED_REPLAYS = 20;
 export const MAX_SHARE_HASH_LENGTH = 4000;
+export const MAX_DECOMPRESSED_BYTES = 256 * 1024;
+export const MAX_ENCODED_PAYLOAD_LENGTH = 64 * 1024;
+export const MAX_REPLAY_BOARD_SIZE = 20;
+export const MAX_REPLAY_BOARD_LAYERS = 12;
+export const MAX_REPLAY_MOVES = 5000;
 
 function isValidCoord(coord, size, layers) {
   if (!coord || typeof coord !== 'object') return false;
@@ -61,14 +66,17 @@ export function validateReplay(raw) {
   }
 
   const { size, layers, moves } = raw;
-  if (!Number.isInteger(size) || size < 4 || size % 2 !== 0) {
-    return { ok: false, error: `Invalid board size: ${size}. Size must be an even integer >= 4.` };
+  if (!Number.isInteger(size) || size < 4 || size % 2 !== 0 || size > MAX_REPLAY_BOARD_SIZE) {
+    return { ok: false, error: `Invalid board size: ${size}. Size must be an even integer between 4 and ${MAX_REPLAY_BOARD_SIZE}.` };
   }
-  if (!Number.isInteger(layers) || layers < 1) {
-    return { ok: false, error: `Invalid layer count: ${layers}. Layers must be an integer >= 1.` };
+  if (!Number.isInteger(layers) || layers < 1 || layers > MAX_REPLAY_BOARD_LAYERS) {
+    return { ok: false, error: `Invalid layer count: ${layers}. Layers must be an integer between 1 and ${MAX_REPLAY_BOARD_LAYERS}.` };
   }
   if (!Array.isArray(moves)) {
     return { ok: false, error: 'Invalid replay data: moves must be an array.' };
+  }
+  if (moves.length > MAX_REPLAY_MOVES) {
+    return { ok: false, error: `Replay exceeds maximum move limit (${MAX_REPLAY_MOVES}).` };
   }
 
   let engineState = createState(size, layers);
@@ -213,13 +221,34 @@ async function compressBytes(bytes) {
   return new Uint8Array(buf);
 }
 
-async function decompressBytes(bytes) {
+async function decompressBytes(bytes, maxBytes = MAX_DECOMPRESSED_BYTES) {
   const ds = new DecompressionStream('deflate-raw');
   const writer = ds.writable.getWriter();
-  writer.write(bytes);
-  writer.close();
-  const buf = await new Response(ds.readable).arrayBuffer();
-  return new Uint8Array(buf);
+  const writePromise = writer.write(bytes).then(() => writer.close()).catch(() => {});
+  const reader = ds.readable.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error(`Replay payload exceeds maximum size (${maxBytes} bytes).`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    await writePromise;
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
 }
 
 export async function encodeReplayHash(replay) {
@@ -247,6 +276,9 @@ export async function decodeReplayHash(hashStr) {
   const payload = idx >= 0 ? hashStr.slice(idx + '#replay='.length).trim() : hashStr.trim();
   if (!payload) {
     return { ok: false, error: 'Empty replay link.' };
+  }
+  if (payload.length > MAX_ENCODED_PAYLOAD_LENGTH) {
+    return { ok: false, error: 'Replay link payload is too large.' };
   }
   try {
     let rawBytes;
