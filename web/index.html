@@ -1766,23 +1766,19 @@ const pieces = {
   createKingCrown() {
     if (holiday.isChristmas) {
       const hat = new THREE.Group();
-      const noopRaycast = () => {};
 
       const brim = new THREE.Mesh(geometries.santaHatBrim, materials.santaWhite);
       brim.rotation.x = Math.PI / 2;
       brim.position.y = 0.04;
-      brim.raycast = noopRaycast;
       hat.add(brim);
 
       const cone = new THREE.Mesh(geometries.santaHatCone, materials.santaRed);
       cone.position.set(0.04, 0.24, 0);
       cone.rotation.z = -0.22;
-      cone.raycast = noopRaycast;
       hat.add(cone);
 
       const pom = new THREE.Mesh(geometries.santaHatPom, materials.santaWhite);
       pom.position.set(0.10, 0.46, 0);
-      pom.raycast = noopRaycast;
       hat.add(pom);
 
       return hat;
@@ -3752,9 +3748,13 @@ function onClick(event) {
       return;
     }
     
-    // Click on piece
-    if (obj.userData.boardCoord) {
-      const { l, r, c } = obj.userData.boardCoord;
+    // Click on piece (or its king crown / Santa hat child mesh)
+    let coordObj = obj;
+    while (coordObj && !coordObj.userData?.boardCoord && coordObj.parent) {
+      coordObj = coordObj.parent;
+    }
+    if (coordObj && coordObj.userData?.boardCoord) {
+      const { l, r, c } = coordObj.userData.boardCoord;
       
       if (state.game.mustContinueJump && 
           state.game.selectedPiece && 
