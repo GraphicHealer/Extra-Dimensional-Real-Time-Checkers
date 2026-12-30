@@ -348,7 +348,8 @@ button:disabled {
 
 #helpButton,
 #viewToggle,
-#muteButton {
+#muteButton,
+#rotate2dBtn {
   position: absolute;
   bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   width: 50px;
@@ -379,9 +380,15 @@ button:disabled {
   right: 90px;
 }
 
+#rotate2dBtn {
+  right: 160px;
+  display: none;
+}
+
 #helpButton:hover,
 #viewToggle:hover,
-#muteButton:hover {
+#muteButton:hover,
+#rotate2dBtn:hover {
   background: var(--primary-btn-hover);
   transform: scale(1.1);
 }
@@ -560,7 +567,8 @@ body.layout-bottom #sidebarButtons button {
 
 body.layout-bottom #helpButton,
 body.layout-bottom #viewToggle,
-body.layout-bottom #muteButton {
+body.layout-bottom #muteButton,
+body.layout-bottom #rotate2dBtn {
   bottom: 10px;
   width: 45px;
   height: 45px;
@@ -577,6 +585,11 @@ body.layout-bottom #viewToggle {
 
 body.layout-bottom #muteButton {
   right: calc(65px + env(safe-area-inset-right, 0px));
+  bottom: 10px;
+}
+
+body.layout-bottom #rotate2dBtn {
+  right: calc(120px + env(safe-area-inset-right, 0px));
   bottom: 10px;
 }
 
@@ -634,7 +647,8 @@ body.mobile-ui:not(.layout-bottom) #sidebarButtons button {
 
 body.mobile-ui:not(.layout-bottom) #helpButton,
 body.mobile-ui:not(.layout-bottom) #viewToggle,
-body.mobile-ui:not(.layout-bottom) #muteButton {
+body.mobile-ui:not(.layout-bottom) #muteButton,
+body.mobile-ui:not(.layout-bottom) #rotate2dBtn {
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   width: 45px;
   height: 45px;
@@ -652,6 +666,10 @@ body.mobile-ui:not(.layout-bottom) #viewToggle {
 body.mobile-ui:not(.layout-bottom) #muteButton {
   right: 68px;
 }
+
+body.mobile-ui:not(.layout-bottom) #rotate2dBtn {
+  right: 124px;
+}
 </style>
 </head>
 <body>
@@ -668,6 +686,12 @@ body.mobile-ui:not(.layout-bottom) #muteButton {
       <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
         <circle cx="12" cy="12" r="3"></circle>
+      </svg>
+    </button>
+    <button id="rotate2dBtn" title="Rotate 2D View 90°">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path>
+        <polyline points="21 3 21 8 16 8"></polyline>
       </svg>
     </button>
     <button id="muteButton" title="Toggle Mute">
@@ -1000,6 +1024,7 @@ const state = {
     outlineMesh: null,
     virtualMoves: [],
     hintMeshes: [],
+    rotation2D: 0,
     framePosts: [],
     baseBoard: null
   },
@@ -1084,6 +1109,7 @@ const dom = {
   helpOverlay: document.getElementById('helpOverlay'),
   helpClose: document.getElementById('helpClose'),
   viewToggle: document.getElementById('viewToggle'),
+  rotate2dBtn: document.getElementById('rotate2dBtn'),
   muteButton: document.getElementById('muteButton'),
   unmutedIcon: document.getElementById('unmutedIcon'),
   mutedIcon: document.getElementById('mutedIcon'),
@@ -1412,18 +1438,28 @@ const board = {
         }
       }
       
-      // Update camera and controls
+      // Update camera and controls (respecting 2D top-down rotation: 0, 90, 180, 270 deg)
       const centerX = ((layers - 1) * spacing) / 2 + halfBoard;
       const centerZ = halfBoard;
       const totalWidth = (layers - 1) * spacing + size;
+      const rotDeg = ((state.scene.rotation2D || 0) % 360 + 360) % 360;
+      const isVertical = rotDeg === 90 || rotDeg === 270;
+      const layoutWidth = isVertical ? size : totalWidth;
+      const layoutHeight = isVertical ? totalWidth : size;
       const fovRad = THREE.MathUtils.degToRad(camera.fov);
       const tanHalfFov = Math.tan(fovRad / 2);
-      const fitHeight = (size / 2) / tanHalfFov;
-      const fitWidth = (totalWidth / 2) / (tanHalfFov * (camera.aspect || 1));
+      const fitHeight = (layoutHeight / 2) / tanHalfFov;
+      const fitWidth = (layoutWidth / 2) / (tanHalfFov * (camera.aspect || 1));
       const cameraY = Math.max(fitHeight, fitWidth) * 1.25;
+      const rad = THREE.MathUtils.degToRad(rotDeg);
+      const eps = 0.001;
 
       controls.target.set(centerX, 0, centerZ);
-      camera.position.set(centerX, cameraY, centerZ);
+      camera.position.set(
+        centerX + Math.sin(rad) * eps,
+        cameraY,
+        centerZ + Math.cos(rad) * eps
+      );
     } else {
       // 3D stacked layout
       for (let l = 0; l < layers; l++) {
@@ -1456,6 +1492,9 @@ const board = {
     }
     
     controls.update();
+    if (dom.rotate2dBtn) {
+      dom.rotate2dBtn.style.display = CONFIG.VIEW_MODE === '2D' ? 'flex' : 'none';
+    }
     if (state.game.activeHint) {
       visual.showHint(state.game.activeHint);
     }
@@ -1653,11 +1692,10 @@ const moves = {
       
       // Update mesh position
       if (mesh) {
-        const targetPos = visual.getPosition(to.l, to.r, to.c);
         visual.clearHighlights();
         
-        // Animate piece
-        await animations.movePiece(mesh, targetPos);
+        // Animate piece using live board coords so mid-move view toggles stay snapped
+        await animations.movePiece(mesh, from, to);
         if (sessionId !== state.game.gameSessionId) return;
 
         mesh.userData.boardCoord = { ...to };
@@ -2000,58 +2038,36 @@ const visual = {
 };
 
 const animations = {
-  movePiece(mesh, targetPos, duration = CONFIG.ANIMATION?.MOVE_DURATION_MS ?? 300) {
+  movePiece(mesh, fromCoord, toCoord, duration = CONFIG.ANIMATION?.MOVE_DURATION_MS ?? 300) {
     if (state.game.isAiVsAi && state.game.aiSpeed > 0) {
       duration = Math.max(40, Math.round(duration / state.game.aiSpeed));
     }
     return new Promise(resolve => {
-      const start = { 
-        x: mesh.position.x, 
-        y: mesh.position.y, 
-        z: mesh.position.z 
-      };
-      
-      // Calculate horizontal distance (ignore y for arc calculation)
-      const distance = Math.sqrt(
-        Math.pow(targetPos.x - start.x, 2) + 
-        Math.pow(targetPos.z - start.z, 2)
-      );
-      
-      // Calculate how many layers we're moving
-      const layerChange = Math.abs(targetPos.y - start.y);
-      
-      // Arc height calculation:
-      // - Horizontal moves: small arc based on distance
-      // - Layer moves: bigger arc, but safe (GAP is 1.5, so max 0.7 keeps us clear)
-      let arcHeight;
-      if (layerChange > 0) {
-        arcHeight = 0.7; // Noticeable arc for layer changes, but won't hit board above
-      } else {
-        arcHeight = Math.min(distance * 0.2, 0.5); // Smaller arc for same-layer moves
-      }
-      
-      // Use a progress variable to control the arc
       const progress = { t: 0 };
-      
+
       new TWEEN.Tween(progress)
         .to({ t: 1 }, duration)
         .easing(TWEEN.Easing.Sinusoidal.InOut)
         .onUpdate(() => {
+          const start = visual.getPosition(fromCoord.l, fromCoord.r, fromCoord.c);
+          const targetPos = visual.getPosition(toCoord.l, toCoord.r, toCoord.c);
+          const distance = Math.sqrt(
+            Math.pow(targetPos.x - start.x, 2) +
+            Math.pow(targetPos.z - start.z, 2)
+          );
+          const layerChange = Math.abs(targetPos.y - start.y);
+          const arcHeight = layerChange > 0 ? 0.7 : Math.min(distance * 0.2, 0.5);
           const t = progress.t;
-          
-          // Linear interpolation for x and z
+
           mesh.position.x = start.x + (targetPos.x - start.x) * t;
           mesh.position.z = start.z + (targetPos.z - start.z) * t;
-          
-          // Parabolic arc for y (creates jump effect)
-          // Arc goes from start.y to target.y with a boost in the middle
-          const heightProgress = Math.sin(t * Math.PI); // 0 -> 1 -> 0
-          const baseY = start.y + (targetPos.y - start.y) * t; // Linear interpolation between layers
-          mesh.position.y = baseY + heightProgress * arcHeight; // Add arc on top
+          const heightProgress = Math.sin(t * Math.PI);
+          const baseY = start.y + (targetPos.y - start.y) * t;
+          mesh.position.y = baseY + heightProgress * arcHeight;
         })
         .onComplete(() => {
-          // Ensure final position is exact
-          mesh.position.set(targetPos.x, targetPos.y, targetPos.z);
+          const finalPos = visual.getPosition(toCoord.l, toCoord.r, toCoord.c);
+          mesh.position.set(finalPos.x, finalPos.y, finalPos.z);
           resolve();
         })
         .start();
@@ -3925,6 +3941,13 @@ dom.viewToggle.addEventListener('click', () => {
   } else {
     visual.clearHighlights();
   }
+});
+
+// 2D top-down rotation (90-degree increments)
+dom.rotate2dBtn.addEventListener('click', () => {
+  if (CONFIG.VIEW_MODE !== '2D') return;
+  state.scene.rotation2D = ((state.scene.rotation2D || 0) + 90) % 360;
+  board.updateBoardLayout();
 });
 
 // Mute toggle
