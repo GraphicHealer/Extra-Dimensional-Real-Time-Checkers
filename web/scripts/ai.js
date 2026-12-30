@@ -665,11 +665,15 @@ function makeMoveFlat(pos, move, undo) {
   const madeProgress = capLen > 0 || move.promo === 1;
   pos.turnsSinceProgress = madeProgress ? 0 : pos.turnsSinceProgress + 1;
 
+  const repIrreversible =
+    madeProgress ||
+    ((movedPt === RED_MAN || movedPt === BLACK_MAN) && geo.sqToR[from] !== geo.sqToR[to]);
+
   const nextTop = pos.histTop + 1;
   pos.histTop = nextTop;
   pos.histHi[nextTop] = hHi;
   pos.histLo[nextTop] = hLo;
-  pos.irrevStack[nextTop] = madeProgress ? nextTop : pos.irrevStack[nextTop - 1];
+  pos.irrevStack[nextTop] = repIrreversible ? nextTop : pos.irrevStack[nextTop - 1];
 }
 
 function unmakeMoveFlat(pos, move, undo) {
@@ -943,7 +947,12 @@ function negamax(pos, depth, alpha, beta, ply, hasTwofold, ctx) {
 
   for (let i = 0; i < moves.length; i++) {
     const move = pickNextMove(moves, scores, i);
-    const nextTwofold = (move.capLen > 0 || move.promo === 1) ? false : branchTwofold;
+    const movedPt = pos.board[move.from];
+    const repIrrev =
+      move.capLen > 0 ||
+      move.promo === 1 ||
+      ((movedPt === RED_MAN || movedPt === BLACK_MAN) && pos.geo.sqToR[move.from] !== pos.geo.sqToR[move.to]);
+    const nextTwofold = repIrrev ? false : branchTwofold;
     makeMoveFlat(pos, move, undo);
     const score = -negamax(pos, nextDepth, -beta, -alpha, ply + 1, nextTwofold, ctx);
     unmakeMoveFlat(pos, move, undo);
@@ -1121,7 +1130,12 @@ export function chooseMove(state, difficultyOrConfig = 'medium', rng = Math.rand
         ? -Infinity
         : (alpha === -Infinity ? -Infinity : alpha - 1);
 
-      const rootTwofold = (move.capLen > 0 || move.promo === 1) ? false : pos.hasBaseTwofold;
+      const movedPt = pos.board[move.from];
+      const repIrrev =
+        move.capLen > 0 ||
+        move.promo === 1 ||
+        ((movedPt === RED_MAN || movedPt === BLACK_MAN) && geo.sqToR[move.from] !== geo.sqToR[move.to]);
+      const rootTwofold = repIrrev ? false : pos.hasBaseTwofold;
       makeMoveFlat(pos, move, rootUndo);
       const score = -negamax(pos, depth - 1, -beta, -searchAlpha, 1, rootTwofold, ctx);
       unmakeMoveFlat(pos, move, rootUndo);

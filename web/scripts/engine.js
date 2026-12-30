@@ -300,6 +300,7 @@ export function applyMove(state, move) {
 
   const promoted = !piece.king && king;
   const madeProgress = captures.length > 0 || promoted;
+  const repIrreversible = madeProgress || (!piece.king && finalPos.r !== from.r);
 
   const nextState = {
     size,
@@ -311,7 +312,7 @@ export function applyMove(state, move) {
   };
 
   const nextKey = positionKey(nextState);
-  if (madeProgress) {
+  if (repIrreversible) {
     nextState.positionCounts[nextKey] = 1;
   } else {
     const prevCounts = state.positionCounts || {};
