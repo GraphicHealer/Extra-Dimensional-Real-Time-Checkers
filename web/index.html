@@ -810,7 +810,8 @@ import {
   exportReplayJson,
   importReplayJson,
   loadSavedReplays,
-  saveReplay
+  saveReplay,
+  deleteSavedReplay
 } from './scripts/replays.js';
 import {
   createState,
@@ -1663,7 +1664,7 @@ const moves = {
     if (state.replay.active || state.game.isAnimating || state.game.moveHistory.length === 0) return;
     
     const last = state.game.moveHistory.pop();
-    replays.undoHop();
+    replays.undoHop(Boolean(last.previousMustContinueJump));
     const mesh = pieces.getMesh(last.to.l, last.to.r, last.to.c);
     
     if (mesh) {
@@ -2374,7 +2375,7 @@ const replays = {
     }
   },
 
-  undoHop() {
+  undoHop(isMidChain = false) {
     if (!state.game.currentReplay) return;
     const list = state.game.currentReplay.moves;
     if (list.length === 0) return;
@@ -2384,15 +2385,20 @@ const replays = {
       list.pop();
     }
     state.game.currentReplay.result = null;
-    if (list.length > 0) {
-      saveReplay(state.game.currentReplay);
+    const completedMoves = isMidChain ? list.slice(0, -1) : list;
+    if (completedMoves.length > 0) {
+      saveReplay({ ...state.game.currentReplay, moves: completedMoves });
+    } else {
+      deleteSavedReplay(state.game.currentReplay.id);
     }
   },
 
   persistCurrent() {
-    if (state.replay.active) return;
-    if (state.game.currentReplay && state.game.currentReplay.moves.length > 0) {
-      saveReplay(state.game.currentReplay);
+    if (state.replay.active || !state.game.currentReplay) return;
+    const list = state.game.currentReplay.moves;
+    const completedMoves = state.game.mustContinueJump ? list.slice(0, -1) : list;
+    if (completedMoves.length > 0) {
+      saveReplay({ ...state.game.currentReplay, moves: completedMoves });
     }
   },
 
