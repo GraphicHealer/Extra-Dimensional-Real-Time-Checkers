@@ -57,6 +57,41 @@ const CONFIG = {
     COMPUTER_DELAY_MS: 450
   },
 
+  AI: {
+    DEFAULT_DIFFICULTY: 'medium',
+    MAX_TIME_MS: 3000,
+    DIFFICULTIES: {
+      easy: {
+        label: 'Easy',
+        maxDepth: 2,
+        maxTimeMs: 3000,
+        weakMoveChance: 0.55,
+        scoreTolerance: 60
+      },
+      medium: {
+        label: 'Medium',
+        maxDepth: 4,
+        maxTimeMs: 3000,
+        weakMoveChance: 0.2,
+        scoreTolerance: 25
+      },
+      hard: {
+        label: 'Hard',
+        maxDepth: 8,
+        maxTimeMs: 3000,
+        weakMoveChance: 0,
+        scoreTolerance: 0
+      },
+      expert: {
+        label: 'Expert',
+        maxDepth: 64,
+        maxTimeMs: 3000,
+        weakMoveChance: 0,
+        scoreTolerance: 0
+      }
+    }
+  },
+
   AUDIO: {
     MUTED_BY_DEFAULT: false
   },

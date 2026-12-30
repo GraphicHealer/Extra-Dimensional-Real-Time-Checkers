@@ -188,14 +188,16 @@ export function legalMoves(state) {
   if (!currentPlayer) return [];
 
   const jumpMoves = [];
-  const workingBoard = cloneBoard(board);
+  let workingBoard = null;
 
   for (let l = 0; l < layers; l++) {
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
         const piece = board[l][r][c];
         if (!piece || piece.c !== currentPlayer) continue;
+        if (getSingleJumps(board, size, layers, l, r, c).length === 0) continue;
 
+        if (!workingBoard) workingBoard = cloneBoard(board);
         const start = { l, r, c };
         collectJumpSequences(workingBoard, size, layers, start, start, [], [], jumpMoves);
       }
