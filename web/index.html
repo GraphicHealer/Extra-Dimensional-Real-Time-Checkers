@@ -3456,11 +3456,19 @@ function onClick(event) {
 // ==================== EVENT LISTENERS ====================
 dom.viewport.addEventListener('pointerdown', onClick);
 
-window.addEventListener('resize', () => {
-  camera.aspect = dom.viewport.clientWidth / dom.viewport.clientHeight;
+function syncViewportSize() {
+  const width = dom.viewport.clientWidth;
+  const height = dom.viewport.clientHeight;
+  if (width <= 0 || height <= 0) return;
+  camera.aspect = width / height;
   camera.updateProjectionMatrix();
-  renderer.setSize(dom.viewport.clientWidth, dom.viewport.clientHeight);
-});
+  renderer.setSize(width, height);
+}
+
+window.addEventListener('resize', syncViewportSize);
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(syncViewportSize).observe(dom.viewport);
+}
 
 window.addEventListener('load', () => {
   utils.setFavicon(state.game?.currentPlayer === 'b' ? 'black' : 'red');
