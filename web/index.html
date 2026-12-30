@@ -2318,6 +2318,7 @@ const computer = {
 
     if (sessionId === state.game.gameSessionId && requestId === state.game.aiRequestId) {
       state.game.computerTurnInProgress = false;
+      ui.updateHintButton();
       ui.updateAiControls();
       if (state.game.isAiVsAi && !state.game.aiPaused && !isStep && state.game.currentPlayer !== null) {
         this.scheduleTurn(false);
