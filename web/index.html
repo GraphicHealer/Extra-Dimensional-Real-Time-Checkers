@@ -147,7 +147,8 @@ button:disabled {
   width: 220px; 
 }
 
-.modal input {
+.modal input,
+.modal select {
   width: 220px;
   padding: 12px;
   font-size: 15px;
@@ -155,6 +156,58 @@ button:disabled {
   border-radius: 4px;
   background: #333;
   color: white;
+  box-sizing: border-box;
+}
+
+.modal-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.modal-field label {
+  font-size: 14px;
+  color: #ccc;
+}
+
+.control-panel {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 6px;
+  background: rgba(255,255,255,0.06);
+}
+
+.control-panel.active {
+  display: flex;
+}
+
+.control-panel .control-row {
+  display: flex;
+  gap: 6px;
+}
+
+.control-panel .control-row button {
+  flex: 1;
+  padding: 8px 6px;
+  font-size: 13px;
+}
+
+.control-panel select {
+  width: 100%;
+  padding: 8px;
+  font-size: 13px;
+  border: 1px solid #555;
+  border-radius: 4px;
+  background: #333;
+  color: white;
+}
+
+.control-panel label {
+  font-size: 12px;
+  color: #ccc;
 }
 
 .player-profile {
@@ -481,6 +534,19 @@ button:disabled {
         <div class="player-name" id="blackName">Black Player</div>
       </div>
     </div>
+    <div id="aiControls" class="control-panel">
+      <div class="control-row">
+        <button id="aiPauseBtn">Pause</button>
+        <button id="aiStepBtn" disabled>Step</button>
+      </div>
+      <label for="aiSpeedSelect">Speed</label>
+      <select id="aiSpeedSelect">
+        <option value="0.5">0.5x (Slow)</option>
+        <option value="1" selected>1x (Normal)</option>
+        <option value="2">2x (Fast)</option>
+        <option value="4">4x (Very Fast)</option>
+      </select>
+    </div>
     <div id="sidebarButtons">
       <button id="hintBtn" style="display:none;">Hint</button>
       <button id="newGameBtn">New Game</button>
@@ -521,6 +587,7 @@ button:disabled {
   <h1 id="startupTitle">Real&#x2011;Time&#x2011;Checkers</h1>
   <button id="localBtn">Local Multiplayer</button>
   <button id="computerBtn">vs Computer</button>
+  <button id="aiVsAiBtn">AI vs AI</button>
   <button id="webrtcBtn">Online Multiplayer</button>
 </div>
 
@@ -531,6 +598,30 @@ button:disabled {
   <button class="difficulty-btn" data-difficulty="hard">Hard</button>
   <button class="difficulty-btn" data-difficulty="expert">Expert</button>
   <button id="backFromComputerBtn">Back</button>
+</div>
+
+<div id="aiVsAiModal" class="modal">
+  <h1>AI vs AI</h1>
+  <div class="modal-field">
+    <label for="aiRedDifficulty">Red AI Difficulty</label>
+    <select id="aiRedDifficulty">
+      <option value="easy">Easy</option>
+      <option value="medium" selected>Medium</option>
+      <option value="hard">Hard</option>
+      <option value="expert">Expert</option>
+    </select>
+  </div>
+  <div class="modal-field">
+    <label for="aiBlackDifficulty">Black AI Difficulty</label>
+    <select id="aiBlackDifficulty">
+      <option value="easy">Easy</option>
+      <option value="medium" selected>Medium</option>
+      <option value="hard">Hard</option>
+      <option value="expert">Expert</option>
+    </select>
+  </div>
+  <button id="startAiVsAiBtn">Start Match</button>
+  <button id="backFromAiVsAiBtn">Back</button>
 </div>
 
 <div id="webrtcModal" class="modal">
@@ -633,11 +724,17 @@ const state = {
     moveHistory: [],
     isMultiplayer: false,
     isVsComputer: false,
+    isAiVsAi: false,
     computerColor: 'b',
     computerDifficulty: CONFIG.AI?.DEFAULT_DIFFICULTY || 'medium',
+    aiRedDifficulty: CONFIG.AI?.DEFAULT_DIFFICULTY || 'medium',
+    aiBlackDifficulty: CONFIG.AI?.DEFAULT_DIFFICULTY || 'medium',
+    aiPaused: false,
+    aiSpeed: 1,
     computerTurnInProgress: false,
     computerMoveTimeout: null,
     aiWorker: null,
+    aiWorkers: { r: null, b: null },
     aiRequestId: 0,
     hintInProgress: false,
     hintRequestId: 0,
@@ -695,6 +792,7 @@ const dom = {
   modals: {
     startup: document.getElementById('startupModal'),
     computer: document.getElementById('computerModal'),
+    aiVsAi: document.getElementById('aiVsAiModal'),
     webrtc: document.getElementById('webrtcModal'),
     private: document.getElementById('privateModal'),
     waiting: document.getElementById('waitingModal'),
@@ -705,8 +803,17 @@ const dom = {
   buttons: {
     local: document.getElementById('localBtn'),
     computer: document.getElementById('computerBtn'),
+    aiVsAi: document.getElementById('aiVsAiBtn'),
     backFromComputer: document.getElementById('backFromComputerBtn'),
     difficultyBtns: Array.from(document.querySelectorAll('#computerModal .difficulty-btn')),
+    aiRedDifficulty: document.getElementById('aiRedDifficulty'),
+    aiBlackDifficulty: document.getElementById('aiBlackDifficulty'),
+    startAiVsAi: document.getElementById('startAiVsAiBtn'),
+    backFromAiVsAi: document.getElementById('backFromAiVsAiBtn'),
+    aiControls: document.getElementById('aiControls'),
+    aiPause: document.getElementById('aiPauseBtn'),
+    aiStep: document.getElementById('aiStepBtn'),
+    aiSpeed: document.getElementById('aiSpeedSelect'),
     webrtc: document.getElementById('webrtcBtn'),
     displayName: document.getElementById('displayName'),
     public: document.getElementById('publicBtn'),
@@ -1209,11 +1316,12 @@ const moves = {
   async execute(move, sendToRemote = true, isRemote = false, isComputer = false) {
     if (state.game.isAnimating) return;
 
-    // Restrict moves in multiplayer or vs Computer mode
+    // Restrict moves in multiplayer, vs Computer, or AI vs AI mode
     if (state.game.isMultiplayer && !isRemote && 
         state.game.currentPlayer !== state.game.myColor) return;
     if (state.game.isVsComputer && !isComputer &&
         (state.game.currentPlayer === state.game.computerColor || state.game.computerTurnInProgress)) return;
+    if (state.game.isAiVsAi && !isComputer) return;
     
     const { from, to } = move;
     const piece = state.game.board[from.l][from.r][from.c];
@@ -1626,6 +1734,9 @@ const visual = {
 
 const animations = {
   movePiece(mesh, targetPos, duration = CONFIG.ANIMATION?.MOVE_DURATION_MS ?? 300) {
+    if (state.game.isAiVsAi && state.game.aiSpeed > 0) {
+      duration = Math.max(40, Math.round(duration / state.game.aiSpeed));
+    }
     return new Promise(resolve => {
       const start = { 
         x: mesh.position.x, 
@@ -1750,7 +1861,16 @@ const computer = {
     };
   },
 
-  ensureWorker() {
+  ensureWorker(side = null) {
+    if (side === 'r' || side === 'b') {
+      if (!state.game.aiWorkers[side]) {
+        state.game.aiWorkers[side] = new Worker(
+          new URL('./scripts/ai-worker.js', import.meta.url),
+          { type: 'module' }
+        );
+      }
+      return state.game.aiWorkers[side];
+    }
     if (!state.game.aiWorker) {
       state.game.aiWorker = new Worker(
         new URL('./scripts/ai-worker.js', import.meta.url),
@@ -1767,11 +1887,17 @@ const computer = {
       state.game.aiWorker.terminate();
       state.game.aiWorker = null;
     }
+    for (const side of ['r', 'b']) {
+      if (state.game.aiWorkers[side]) {
+        state.game.aiWorkers[side].terminate();
+        state.game.aiWorkers[side] = null;
+      }
+    }
     this.pendingResolvers.forEach(abort => abort());
     this.pendingResolvers.clear();
   },
 
-  cancel() {
+  cancel(terminateAll = false) {
     state.game.gameSessionId++;
     state.game.aiRequestId++;
     state.game.hintRequestId++;
@@ -1779,7 +1905,7 @@ const computer = {
       clearTimeout(state.game.computerMoveTimeout);
       state.game.computerMoveTimeout = null;
     }
-    if (state.game.computerTurnInProgress || state.game.hintInProgress) {
+    if (terminateAll || state.game.computerTurnInProgress || state.game.hintInProgress) {
       this.terminateWorker();
     }
     state.game.computerTurnInProgress = false;
@@ -1787,6 +1913,7 @@ const computer = {
     state.game.isAnimating = false;
     visual.clearHint();
     ui.updateHintButton();
+    ui.updateAiControls();
   },
 
   async requestHint() {
@@ -1836,9 +1963,9 @@ const computer = {
     }
   },
 
-  requestMove(engineState, difficultyConfig, requestId) {
+  requestMove(engineState, difficultyConfig, requestId, side = null) {
     return new Promise((resolve, reject) => {
-      const worker = this.ensureWorker();
+      const worker = this.ensureWorker(side);
       const onMessage = event => {
         const data = event.data;
         if (!data || data.requestId !== requestId) return;
@@ -1866,8 +1993,45 @@ const computer = {
     });
   },
 
-  async scheduleTurn() {
-    if (!state.game.isVsComputer || state.game.currentPlayer !== state.game.computerColor) return;
+  pauseAiVsAi() {
+    if (!state.game.isAiVsAi) return;
+    state.game.aiPaused = true;
+    if (state.game.computerMoveTimeout !== null) {
+      clearTimeout(state.game.computerMoveTimeout);
+      state.game.computerMoveTimeout = null;
+    }
+    if (state.game.computerTurnInProgress && !state.game.isAnimating) {
+      state.game.aiRequestId++;
+      this.terminateWorker();
+      state.game.computerTurnInProgress = false;
+    }
+    ui.updateAiControls();
+  },
+
+  resumeAiVsAi() {
+    if (!state.game.isAiVsAi) return;
+    state.game.aiPaused = false;
+    ui.updateAiControls();
+    if (!state.game.computerTurnInProgress && !state.game.isAnimating) {
+      this.scheduleTurn(false);
+    }
+  },
+
+  stepAiVsAi() {
+    if (!state.game.isAiVsAi) return;
+    state.game.aiPaused = true;
+    ui.updateAiControls();
+    if (!state.game.computerTurnInProgress && !state.game.isAnimating) {
+      this.scheduleTurn(true);
+    }
+  },
+
+  async scheduleTurn(isStep = false) {
+    const isAiTurn = state.game.isAiVsAi ||
+      (state.game.isVsComputer && state.game.currentPlayer === state.game.computerColor);
+    if (!isAiTurn || state.game.currentPlayer === null) return;
+    if (state.game.isAiVsAi && state.game.aiPaused && !isStep) return;
+
     const engineState = utils.getEngineState();
     if (getWinner(engineState) !== null || getDrawReason(engineState) !== null) return;
 
@@ -1878,29 +2042,48 @@ const computer = {
 
     const sessionId = state.game.gameSessionId;
     const requestId = ++state.game.aiRequestId;
+    const actingColor = state.game.currentPlayer;
     state.game.computerTurnInProgress = true;
+    ui.updateAiControls();
 
-    const difficultyConfig = this.getDifficultyConfig();
-    const minDelayMs = CONFIG.ANIMATION?.COMPUTER_DELAY_MS ?? 450;
+    const difficultyKey = state.game.isAiVsAi
+      ? (actingColor === 'r' ? state.game.aiRedDifficulty : state.game.aiBlackDifficulty)
+      : state.game.computerDifficulty;
+    const difficultyConfig = this.getDifficultyConfig(difficultyKey);
+    const speed = state.game.isAiVsAi ? (state.game.aiSpeed || 1) : 1;
+    const baseDelayMs = CONFIG.ANIMATION?.COMPUTER_DELAY_MS ?? 450;
+    const minDelayMs = isStep ? 0 : Math.round(baseDelayMs / speed);
     const turnStartedAt = performance.now();
 
     let result;
     try {
-      result = await this.requestMove(utils.getEngineState(), difficultyConfig, requestId);
+      result = await this.requestMove(
+        utils.getEngineState(),
+        difficultyConfig,
+        requestId,
+        state.game.isAiVsAi ? actingColor : null
+      );
     } catch (err) {
       if (sessionId === state.game.gameSessionId) {
         console.error('AI worker error:', err);
         state.game.computerTurnInProgress = false;
+        ui.updateAiControls();
       }
       return;
     }
 
     // Ignore stale results after New Game or leaving
     if (sessionId !== state.game.gameSessionId || requestId !== state.game.aiRequestId) return;
+    if (state.game.isAiVsAi && state.game.aiPaused && !isStep) {
+      state.game.computerTurnInProgress = false;
+      ui.updateAiControls();
+      return;
+    }
 
     const chosen = result.move;
     if (!chosen) {
       state.game.computerTurnInProgress = false;
+      ui.updateAiControls();
       return;
     }
 
@@ -1911,6 +2094,11 @@ const computer = {
       });
       state.game.computerMoveTimeout = null;
       if (sessionId !== state.game.gameSessionId || requestId !== state.game.aiRequestId) return;
+      if (state.game.isAiVsAi && state.game.aiPaused && !isStep) {
+        state.game.computerTurnInProgress = false;
+        ui.updateAiControls();
+        return;
+      }
     }
 
     const path = chosen.path;
@@ -1930,8 +2118,9 @@ const computer = {
       if (sessionId !== state.game.gameSessionId || requestId !== state.game.aiRequestId) return;
 
       if (i < path.length - 1) {
+        const hopDelay = Math.max(30, Math.round(150 / (state.game.isAiVsAi ? (state.game.aiSpeed || 1) : 1)));
         await new Promise(resolve => {
-          state.game.computerMoveTimeout = setTimeout(resolve, 150);
+          state.game.computerMoveTimeout = setTimeout(resolve, hopDelay);
         });
         state.game.computerMoveTimeout = null;
       }
@@ -1939,6 +2128,10 @@ const computer = {
 
     if (sessionId === state.game.gameSessionId && requestId === state.game.aiRequestId) {
       state.game.computerTurnInProgress = false;
+      ui.updateAiControls();
+      if (state.game.isAiVsAi && !state.game.aiPaused && !isStep && state.game.currentPlayer !== null) {
+        this.scheduleTurn(false);
+      }
     }
   }
 };
@@ -1946,11 +2139,13 @@ const computer = {
 // ==================== GAME LOGIC ====================
 const game = {
   returnToMainMenu() {
-    computer.cancel();
+    computer.cancel(true);
     network.cleanup();
     ui.resetNewGameButtons();
     state.game.isMultiplayer = false;
     state.game.isVsComputer = false;
+    state.game.isAiVsAi = false;
+    state.game.aiPaused = false;
     this.reset();
     utils.showModal('startup');
   },
@@ -1961,11 +2156,16 @@ const game = {
     state.game.mustContinueJump = false;
     state.game.selectedPiece = null;
     state.game.moveHistory = [];
+    state.game.aiPaused = false;
     pieces.clearAll();
     visual.clearHighlights();
     board.create();
     pieces.setup();
-    dom.undoBtn.style.display = (!state.game.isMultiplayer && !state.game.isVsComputer) ? 'block' : 'none';
+    dom.undoBtn.style.display = (!state.game.isMultiplayer && !state.game.isVsComputer && !state.game.isAiVsAi) ? 'block' : 'none';
+    ui.updateAiControls();
+    if (state.game.isAiVsAi) {
+      computer.scheduleTurn(false);
+    }
   },
   
   checkWin(isRemote = false) {
@@ -2014,6 +2214,10 @@ const game = {
       text = winner === state.game.myColor ? "You Won! 🎉" : `${state.player.opponentName} Wins! 🏆`;
     } else if (state.game.isVsComputer) {
       text = winner === state.game.computerColor ? "Computer Wins!" : "You Won! 🎉";
+    } else if (state.game.isAiVsAi) {
+      const redDiff = computer.getDifficultyConfig(state.game.aiRedDifficulty).label;
+      const blackDiff = computer.getDifficultyConfig(state.game.aiBlackDifficulty).label;
+      text = winner === 'r' ? `Red AI (${redDiff}) Wins!` : `Black AI (${blackDiff}) Wins!`;
     } else {
       const redName = CONFIG.GAME.PLAYERS?.RED_NAME || "Red";
       const blackName = CONFIG.GAME.PLAYERS?.BLACK_NAME || "Black";
@@ -2042,6 +2246,11 @@ const ui = {
     const redLabel = CONFIG.GAME.PLAYERS?.RED_NAME || "Red";
     const blackLabel = CONFIG.GAME.PLAYERS?.BLACK_NAME || "Black";
     const getPlayerName = (isMyColor, defaultLabel, color) => {
+      if (state.game.isAiVsAi) {
+        const diffKey = color === 'r' ? state.game.aiRedDifficulty : state.game.aiBlackDifficulty;
+        const diffLabel = computer.getDifficultyConfig(diffKey).label;
+        return `${defaultLabel} AI (${diffLabel})`;
+      }
       if (state.game.isVsComputer) {
         if (color === state.game.computerColor) {
           const diffLabel = computer.getDifficultyConfig().label;
@@ -2092,6 +2301,15 @@ const ui = {
       state.game.hintInProgress;
     dom.hintBtn.disabled = disabled;
     dom.hintBtn.textContent = state.game.hintInProgress ? 'Thinking...' : 'Hint';
+  },
+
+  updateAiControls() {
+    if (!dom.buttons.aiControls) return;
+    const show = Boolean(state.game.isAiVsAi);
+    dom.buttons.aiControls.classList.toggle('active', show);
+    if (!show) return;
+    dom.buttons.aiPause.textContent = state.game.aiPaused ? 'Resume' : 'Pause';
+    dom.buttons.aiStep.disabled = state.game.computerTurnInProgress || state.game.isAnimating || state.game.currentPlayer === null;
   },
   
   resetNewGameButtons() {
@@ -2568,7 +2786,8 @@ const pointer = new THREE.Vector2();
 function onClick(event) {
   if (state.game.isAnimating) return;
 
-  // Block input during opponent's turn in multiplayer or vs Computer mode
+  // Block input during opponent's turn in multiplayer, vs Computer, or AI vs AI mode
+  if (state.game.isAiVsAi) return;
   if (state.game.isMultiplayer && state.game.currentPlayer !== state.game.myColor) return;
   if (state.game.isVsComputer &&
       (state.game.currentPlayer === state.game.computerColor || state.game.computerTurnInProgress)) return;
@@ -2643,11 +2862,49 @@ dom.buttons.local.addEventListener('click', () => {
   utils.hideAllModals();
   state.game.isMultiplayer = false;
   state.game.isVsComputer = false;
+  state.game.isAiVsAi = false;
   game.reset();
 });
 
 dom.buttons.computer.addEventListener('click', () => {
   utils.showModal('computer');
+});
+
+dom.buttons.aiVsAi.addEventListener('click', () => {
+  dom.buttons.aiRedDifficulty.value = state.game.aiRedDifficulty;
+  dom.buttons.aiBlackDifficulty.value = state.game.aiBlackDifficulty;
+  utils.showModal('aiVsAi');
+});
+
+dom.buttons.backFromAiVsAi.addEventListener('click', () => {
+  utils.showModal('startup');
+});
+
+dom.buttons.startAiVsAi.addEventListener('click', () => {
+  utils.hideAllModals();
+  state.game.isMultiplayer = false;
+  state.game.isVsComputer = false;
+  state.game.isAiVsAi = true;
+  state.game.aiRedDifficulty = dom.buttons.aiRedDifficulty.value || CONFIG.AI?.DEFAULT_DIFFICULTY || 'medium';
+  state.game.aiBlackDifficulty = dom.buttons.aiBlackDifficulty.value || CONFIG.AI?.DEFAULT_DIFFICULTY || 'medium';
+  state.game.aiSpeed = parseFloat(dom.buttons.aiSpeed.value) || 1;
+  game.reset();
+});
+
+dom.buttons.aiPause.addEventListener('click', () => {
+  if (state.game.aiPaused) {
+    computer.resumeAiVsAi();
+  } else {
+    computer.pauseAiVsAi();
+  }
+});
+
+dom.buttons.aiStep.addEventListener('click', () => {
+  computer.stepAiVsAi();
+});
+
+dom.buttons.aiSpeed.addEventListener('change', () => {
+  state.game.aiSpeed = parseFloat(dom.buttons.aiSpeed.value) || 1;
 });
 
 dom.buttons.backFromComputer.addEventListener('click', () => {
@@ -2659,6 +2916,7 @@ dom.buttons.difficultyBtns.forEach(btn => {
     utils.hideAllModals();
     state.game.isMultiplayer = false;
     state.game.isVsComputer = true;
+    state.game.isAiVsAi = false;
     state.game.computerColor = 'b';
     state.game.computerDifficulty = btn.dataset.difficulty || CONFIG.AI?.DEFAULT_DIFFICULTY || 'medium';
     game.reset();
@@ -2666,11 +2924,12 @@ dom.buttons.difficultyBtns.forEach(btn => {
 });
 
 dom.buttons.webrtc.addEventListener('click', () => {
-  computer.cancel();
+  computer.cancel(true);
   utils.showModal('webrtc');
   dom.undoBtn.style.display = 'none';
   state.game.isMultiplayer = true;
   state.game.isVsComputer = false;
+  state.game.isAiVsAi = false;
 });
 
 dom.buttons.back.addEventListener('click', () => {
