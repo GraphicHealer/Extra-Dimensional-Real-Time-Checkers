@@ -66,28 +66,32 @@ const CONFIG = {
         maxDepth: 2,
         maxTimeMs: 3000,
         weakMoveChance: 0.55,
-        scoreTolerance: 60
+        scoreTolerance: 60,
+        evalProfile: { kingPursuit: 0.35, support: 0.2, backRow: 0.2, center: 0.3 }
       },
       medium: {
         label: 'Medium',
         maxDepth: 4,
         maxTimeMs: 3000,
         weakMoveChance: 0.2,
-        scoreTolerance: 25
+        scoreTolerance: 25,
+        evalProfile: { kingPursuit: 0.7, support: 0.6, backRow: 0.6, center: 0.6 }
       },
       hard: {
         label: 'Hard',
         maxDepth: 5,
         maxTimeMs: 3000,
         weakMoveChance: 0,
-        scoreTolerance: 0
+        scoreTolerance: 0,
+        evalProfile: { kingPursuit: 1.0, support: 1.0, backRow: 1.0, center: 1.0 }
       },
       expert: {
         label: 'Expert',
         maxDepth: 64,
         maxTimeMs: 3000,
         weakMoveChance: 0,
-        scoreTolerance: 0
+        scoreTolerance: 0,
+        evalProfile: { kingPursuit: 1.25, support: 1.2, backRow: 1.15, center: 1.15 }
       }
     }
   },
