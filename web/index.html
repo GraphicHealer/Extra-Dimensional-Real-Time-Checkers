@@ -2341,6 +2341,13 @@ const computer = {
 
 // ==================== REPLAYS ====================
 const replays = {
+  getLimits() {
+    return {
+      maxSize: CONFIG.BOARD.SIZE,
+      maxLayers: CONFIG.BOARD.LAYERS
+    };
+  },
+
   getCurrentMode() {
     if (state.game.isMultiplayer) return 'online';
     if (state.game.isAiVsAi) return 'aivai';
@@ -2474,7 +2481,7 @@ const replays = {
       const watchBtn = document.createElement('button');
       watchBtn.textContent = 'Watch';
       watchBtn.addEventListener('click', () => {
-        const res = validateReplay(item);
+        const res = validateReplay(item, this.getLimits());
         if (!res.ok) {
           this.showError(res.error);
           return;
@@ -2710,7 +2717,7 @@ const replays = {
   },
 
   async loadFromHash(hashStr) {
-    const res = await decodeReplayHash(hashStr);
+    const res = await decodeReplayHash(hashStr, this.getLimits());
     if (!res.ok) {
       this.openModal(res.error);
       return res;
@@ -2720,7 +2727,7 @@ const replays = {
   },
 
   loadFromJsonText(text) {
-    const res = importReplayJson(text);
+    const res = importReplayJson(text, this.getLimits());
     if (!res.ok) {
       this.openModal(res.error);
       return res;
@@ -3670,7 +3677,7 @@ dom.buttons.winWatchReplay.addEventListener('click', () => {
     replays.openModal('No moves recorded for this game.');
     return;
   }
-  const res = validateReplay(target);
+  const res = validateReplay(target, replays.getLimits());
   if (!res.ok) {
     replays.openModal(res.error);
     return;

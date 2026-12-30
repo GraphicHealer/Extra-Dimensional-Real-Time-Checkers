@@ -52,10 +52,13 @@ export function createReplayRecord({ size, layers, mode = 'local' }) {
   };
 }
 
-export function validateReplay(raw) {
+export function validateReplay(raw, limits = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { ok: false, error: 'Invalid replay data: expected an object.' };
   }
+
+  const maxSize = Math.max(MAX_REPLAY_BOARD_SIZE, limits.maxSize || 0);
+  const maxLayers = Math.max(MAX_REPLAY_BOARD_LAYERS, limits.maxLayers || 0);
 
   const rulesVersion = raw.rulesVersion;
   if (!Number.isInteger(rulesVersion) || !SUPPORTED_RULES_VERSIONS.includes(rulesVersion)) {
@@ -66,11 +69,11 @@ export function validateReplay(raw) {
   }
 
   const { size, layers, moves } = raw;
-  if (!Number.isInteger(size) || size < 4 || size % 2 !== 0 || size > MAX_REPLAY_BOARD_SIZE) {
-    return { ok: false, error: `Invalid board size: ${size}. Size must be an even integer between 4 and ${MAX_REPLAY_BOARD_SIZE}.` };
+  if (!Number.isInteger(size) || size < 4 || size % 2 !== 0 || size > maxSize) {
+    return { ok: false, error: `Invalid board size: ${size}. Size must be an even integer between 4 and ${maxSize}.` };
   }
-  if (!Number.isInteger(layers) || layers < 1 || layers > MAX_REPLAY_BOARD_LAYERS) {
-    return { ok: false, error: `Invalid layer count: ${layers}. Layers must be an integer between 1 and ${MAX_REPLAY_BOARD_LAYERS}.` };
+  if (!Number.isInteger(layers) || layers < 1 || layers > maxLayers) {
+    return { ok: false, error: `Invalid layer count: ${layers}. Layers must be an integer between 1 and ${maxLayers}.` };
   }
   if (!Array.isArray(moves)) {
     return { ok: false, error: 'Invalid replay data: moves must be an array.' };
@@ -268,7 +271,7 @@ export async function encodeReplayHash(replay) {
   };
 }
 
-export async function decodeReplayHash(hashStr) {
+export async function decodeReplayHash(hashStr, limits = {}) {
   if (typeof hashStr !== 'string') {
     return { ok: false, error: 'Missing replay link.' };
   }
@@ -295,7 +298,7 @@ export async function decodeReplayHash(hashStr) {
     const text = new TextDecoder().decode(rawBytes);
     const parsed = JSON.parse(text);
     const expanded = fromCompactPayload(parsed);
-    return validateReplay(expanded);
+    return validateReplay(expanded, limits);
   } catch (err) {
     return { ok: false, error: `Could not decode replay link: ${err instanceof Error ? err.message : String(err)}` };
   }
@@ -313,11 +316,11 @@ export function exportReplayJson(replay) {
   }, null, 2);
 }
 
-export function importReplayJson(text) {
+export function importReplayJson(text, limits = {}) {
   try {
     const parsed = JSON.parse(text);
     const expanded = fromCompactPayload(parsed);
-    return validateReplay(expanded);
+    return validateReplay(expanded, limits);
   } catch (err) {
     return { ok: false, error: `Invalid replay JSON: ${err instanceof Error ? err.message : String(err)}` };
   }
