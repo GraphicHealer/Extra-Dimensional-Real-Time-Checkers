@@ -323,10 +323,19 @@ export function importReplayJson(text) {
   }
 }
 
-export function loadSavedReplays(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
-  if (!storage) return [];
+function getDefaultStorage() {
   try {
-    const raw = storage.getItem(REPLAY_STORAGE_KEY);
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadSavedReplays(storage) {
+  try {
+    const target = storage === undefined ? getDefaultStorage() : storage;
+    if (!target) return [];
+    const raw = target.getItem(REPLAY_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -336,25 +345,28 @@ export function loadSavedReplays(storage = typeof localStorage !== 'undefined' ?
   }
 }
 
-export function saveReplay(replay, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
-  if (!storage || !replay || !Array.isArray(replay.moves) || replay.moves.length === 0) return false;
+export function saveReplay(replay, storage) {
+  if (!replay || !Array.isArray(replay.moves) || replay.moves.length === 0) return false;
   try {
-    const existing = loadSavedReplays(storage);
+    const target = storage === undefined ? getDefaultStorage() : storage;
+    if (!target) return false;
+    const existing = loadSavedReplays(target);
     const filtered = existing.filter(item => item && item.id !== replay.id);
     const updated = [replay, ...filtered].slice(0, MAX_SAVED_REPLAYS);
-    storage.setItem(REPLAY_STORAGE_KEY, JSON.stringify(updated));
+    target.setItem(REPLAY_STORAGE_KEY, JSON.stringify(updated));
     return true;
   } catch {
     return false;
   }
 }
 
-export function deleteSavedReplay(id, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
-  if (!storage) return false;
+export function deleteSavedReplay(id, storage) {
   try {
-    const existing = loadSavedReplays(storage);
+    const target = storage === undefined ? getDefaultStorage() : storage;
+    if (!target) return false;
+    const existing = loadSavedReplays(target);
     const updated = existing.filter(item => item && item.id !== id);
-    storage.setItem(REPLAY_STORAGE_KEY, JSON.stringify(updated));
+    target.setItem(REPLAY_STORAGE_KEY, JSON.stringify(updated));
     return true;
   } catch {
     return false;
