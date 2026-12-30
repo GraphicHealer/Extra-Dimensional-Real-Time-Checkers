@@ -670,6 +670,64 @@ body.mobile-ui:not(.layout-bottom) #muteButton {
 body.mobile-ui:not(.layout-bottom) #rotate2dBtn {
   right: 124px;
 }
+
+/* ===== MAIN MENU LOGO & CHRISTMAS THEME UI ===== */
+#gameLogo {
+  width: 118px;
+  height: 118px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+  margin-bottom: -6px;
+}
+
+#logoSantaHat,
+#logoSnowflakes {
+  display: none;
+}
+
+body.theme-christmas #logoGoldCrown {
+  display: none;
+}
+
+body.theme-christmas #logoSantaHat,
+body.theme-christmas #logoSnowflakes {
+  display: block;
+}
+
+body.theme-christmas .modal {
+  background: radial-gradient(circle at 50% 25%, rgba(22, 48, 38, 0.96), rgba(10, 21, 34, 0.98));
+}
+
+body.theme-christmas .modal h1,
+body.theme-christmas #sidebar h2 {
+  color: #fff6db;
+  text-shadow: 0 2px 10px rgba(244, 197, 83, 0.35);
+}
+
+body.theme-christmas .modal button,
+body.theme-christmas #sidebar button {
+  border: 1px solid rgba(255, 232, 179, 0.25);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+body.theme-christmas .help-content {
+  border: 1px solid rgba(244, 197, 83, 0.35);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+body.theme-christmas .player-profile.active {
+  border-color: #f4c553;
+  box-shadow: 0 0 12px rgba(244, 197, 83, 0.35);
+}
+
+body.theme-christmas #sidebar {
+  border-left: 1px solid rgba(244, 197, 83, 0.2);
+}
+
+body.theme-christmas.layout-bottom #sidebar {
+  border-left: none;
+  border-top: 2px solid rgba(244, 197, 83, 0.3);
+}
 </style>
 </head>
 <body>
@@ -800,6 +858,105 @@ body.mobile-ui:not(.layout-bottom) #rotate2dBtn {
 
 <!-- Modals -->
 <div id="startupModal" class="modal active">
+  <svg id="gameLogo" viewBox="0 0 140 140" role="img" aria-label="Extra-Dimensional Checkers Logo">
+    <defs>
+      <linearGradient id="tessOuter" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#69c0ff"/>
+        <stop offset="100%" stop-color="#3b82f6"/>
+      </linearGradient>
+      <linearGradient id="tessInner" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#a5f3fc"/>
+        <stop offset="100%" stop-color="#60a5fa"/>
+      </linearGradient>
+      <radialGradient id="checkerTop" cx="38%" cy="32%" r="65%">
+        <stop offset="0%" stop-color="#ff6b6b"/>
+        <stop offset="55%" stop-color="#cc1d1d"/>
+        <stop offset="100%" stop-color="#8b0000"/>
+      </radialGradient>
+      <linearGradient id="checkerSide" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#7a0909"/>
+        <stop offset="45%" stop-color="#c41919"/>
+        <stop offset="100%" stop-color="#5e0505"/>
+      </linearGradient>
+      <linearGradient id="goldCrown" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#fff099"/>
+        <stop offset="50%" stop-color="#ffd700"/>
+        <stop offset="100%" stop-color="#b8860b"/>
+      </linearGradient>
+      <linearGradient id="santaCap" x1="20%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stop-color="#ef4444"/>
+        <stop offset="65%" stop-color="#c81e1e"/>
+        <stop offset="100%" stop-color="#881313"/>
+      </linearGradient>
+    </defs>
+
+    <!-- Back edges of tesseract (outer cube + inner cube + 4D struts) -->
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Outer cube back edges -->
+      <path d="M70 12 L70 66 M18 42 L70 66 M122 42 L70 66 M70 66 L70 128" stroke="url(#tessOuter)" stroke-width="2" opacity="0.35"/>
+      <!-- 4D connecting struts (back) -->
+      <path d="M70 12 L70 36 M70 66 L70 84 M18 42 L42 54 M122 42 L98 54" stroke="url(#tessInner)" stroke-width="1.8" opacity="0.45"/>
+      <!-- Inner cube back edges -->
+      <path d="M70 36 L42 54 L42 86 L70 104 L98 86 L98 54 Z" stroke="url(#tessInner)" stroke-width="2" opacity="0.55"/>
+    </g>
+
+    <!-- Kinged 3D Checker Piece centered inside the tesseract -->
+    <g id="logoChecker">
+      <!-- Subtle shadow -->
+      <ellipse cx="70" cy="91" rx="25" ry="9.5" fill="rgba(0,0,0,0.45)"/>
+      <!-- Cylinder body -->
+      <path d="M46 72 L46 84 A24 9.5 0 0 0 94 84 L94 72 Z" fill="url(#checkerSide)" stroke="#4a0404" stroke-width="1"/>
+      <!-- Top face -->
+      <ellipse cx="70" cy="72" rx="24" ry="9.5" fill="url(#checkerTop)" stroke="#ff8a8a" stroke-width="1"/>
+      <!-- Inner groove -->
+      <ellipse cx="70" cy="72" rx="18" ry="6.8" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
+
+      <!-- Default Gold King Crown Ring -->
+      <g id="logoGoldCrown">
+        <ellipse cx="70" cy="69" rx="14.5" ry="5.5" fill="none" stroke="#7a5800" stroke-width="4.2"/>
+        <ellipse cx="70" cy="68.3" rx="14.5" ry="5.5" fill="none" stroke="url(#goldCrown)" stroke-width="3.2"/>
+        <path d="M58 66.5 Q70 63 82 66.5" fill="none" stroke="#fff9c4" stroke-width="1.2" opacity="0.9"/>
+      </g>
+
+      <!-- Christmas Santa Hat (replaces gold crown when body.theme-christmas is active) -->
+      <g id="logoSantaHat">
+        <!-- Red tilted cone -->
+        <path d="M52 67 C55 47, 74 37, 92 46 C87 51, 86 58, 88 67 Z" fill="url(#santaCap)" stroke="#7f1d1d" stroke-width="1"/>
+        <!-- White fluffy brim -->
+        <ellipse cx="70" cy="68" rx="19.5" ry="6.2" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.1"/>
+        <ellipse cx="70" cy="67.2" rx="16.5" ry="4.2" fill="#ffffff"/>
+        <!-- White pom-pom -->
+        <circle cx="93" cy="48" r="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+        <circle cx="91.5" cy="46.5" r="2.2" fill="#ffffff"/>
+      </g>
+    </g>
+
+    <!-- Front edges of tesseract (wireframe framing the checker) -->
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Outer hexagon + front Y -->
+      <polygon points="70,12 122,42 122,98 70,128 18,98 18,42" stroke="url(#tessOuter)" stroke-width="2.6"/>
+      <path d="M18 98 L42 86 M122 98 L98 86 M70 128 L70 104" stroke="url(#tessInner)" stroke-width="2" opacity="0.8"/>
+      <!-- Glowing corner nodes -->
+      <g fill="#bae6fd">
+        <circle cx="70" cy="12" r="2.6"/>
+        <circle cx="122" cy="42" r="2.6"/>
+        <circle cx="122" cy="98" r="2.6"/>
+        <circle cx="70" cy="128" r="2.6"/>
+        <circle cx="18" cy="98" r="2.6"/>
+        <circle cx="18" cy="42" r="2.6"/>
+      </g>
+    </g>
+
+    <!-- Subtle Christmas sparkles around the tesseract -->
+    <g id="logoSnowflakes" fill="#e0f2fe" opacity="0.9">
+      <circle cx="30" cy="24" r="2.2"/>
+      <circle cx="112" cy="22" r="1.8"/>
+      <circle cx="128" cy="70" r="2.0"/>
+      <circle cx="12" cy="72" r="1.7"/>
+      <circle cx="34" cy="118" r="2.1"/>
+      <circle cx="108" cy="116" r="1.9"/>
+    </g>
+  </svg>
   <h1 id="startupTitle">Real&#x2011;Time&#x2011;Checkers</h1>
   <button id="localBtn">Local Multiplayer</button>
   <button id="computerBtn">vs Computer</button>
@@ -1160,19 +1317,39 @@ const holiday = (() => {
   };
 })();
 
-if (holiday.isChristmas && holiday.config.AUDIO) {
-  const sfxMap = {
-    move: holiday.config.AUDIO.MOVE,
-    capture: holiday.config.AUDIO.CAPTURE,
-    king: holiday.config.AUDIO.KING,
-    win: holiday.config.AUDIO.WIN
-  };
-  Object.entries(sfxMap).forEach(([key, src]) => {
-    if (src && dom.sfx[key]) {
-      dom.sfx[key].src = src;
-      dom.sfx[key].load();
-    }
-  });
+if (holiday.isChristmas) {
+  document.body.classList.add('theme-christmas');
+  if (holiday.config.UI) {
+    const root = document.documentElement;
+    const holidayUiVars = {
+      '--sidebar-bg': holiday.config.UI.SIDEBAR_BG,
+      '--text-color': holiday.config.UI.TEXT_COLOR,
+      '--primary-btn': holiday.config.UI.PRIMARY_BUTTON,
+      '--primary-btn-hover': holiday.config.UI.PRIMARY_BUTTON_HOVER,
+      '--disabled-btn': holiday.config.UI.DISABLED_BUTTON,
+      '--modal-bg': holiday.config.UI.MODAL_BG,
+      '--help-bg': holiday.config.UI.HELP_BG,
+      '--help-heading': holiday.config.UI.HELP_HEADING,
+      '--help-subheading': holiday.config.UI.HELP_SUBHEADING
+    };
+    Object.entries(holidayUiVars).forEach(([key, value]) => {
+      if (value) root.style.setProperty(key, value);
+    });
+  }
+  if (holiday.config.AUDIO) {
+    const sfxMap = {
+      move: holiday.config.AUDIO.MOVE,
+      capture: holiday.config.AUDIO.CAPTURE,
+      king: holiday.config.AUDIO.KING,
+      win: holiday.config.AUDIO.WIN
+    };
+    Object.entries(sfxMap).forEach(([key, src]) => {
+      if (src && dom.sfx[key]) {
+        dom.sfx[key].src = src;
+        dom.sfx[key].load();
+      }
+    });
+  }
 }
 
 // ==================== THREE.JS SETUP ====================

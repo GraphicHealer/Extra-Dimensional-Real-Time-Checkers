@@ -112,6 +112,17 @@ const CONFIG = {
       SCENE_BACKGROUND: 0x101b29,
       SANTA_HAT_RED: 0xd62828,
       SANTA_HAT_WHITE: 0xfafafa,
+      UI: {
+        SIDEBAR_BG: '#13261d',
+        TEXT_COLOR: '#f7fafc',
+        PRIMARY_BUTTON: '#b92b27',
+        PRIMARY_BUTTON_HOVER: '#96201c',
+        DISABLED_BUTTON: '#4b5a53',
+        MODAL_BG: 'rgba(13, 25, 38, 0.96)',
+        HELP_BG: '#13261d',
+        HELP_HEADING: '#f4c553',
+        HELP_SUBHEADING: '#7cd4a6'
+      },
       AUDIO: {
         MOVE: 'audio/christmas/move.mp3',
         CAPTURE: 'audio/christmas/capture.mp3',
