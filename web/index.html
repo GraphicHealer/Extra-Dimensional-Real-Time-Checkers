@@ -4321,6 +4321,7 @@ const christmasSnow = {
 
     this.points = new THREE.Points(geo, mat);
     this.points.raycast = () => {};
+    this.points.frustumCulled = false;
     scene.add(this.points);
   },
 
@@ -4345,6 +4346,7 @@ const christmasSnow = {
       );
     }
     pos.needsUpdate = true;
+    this.points.geometry.computeBoundingSphere();
   },
 
   update() {
