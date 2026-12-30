@@ -7,10 +7,23 @@ import {
 export const EVAL_WEIGHTS = {
   WIN: 100000,
   MAN: 100,
-  KING: 175,
-  ROW_ADVANCEMENT: 4,
-  LAYER_ADVANCEMENT: 6,
-  MOBILITY: 3
+  KING: 180,
+  ROW_ADVANCEMENT: 7,
+  LAYER_ADVANCEMENT: 5,
+  CENTER_CONTROL: 3,
+  KING_CENTER: 5,
+  MOBILITY: 2,
+  SUPPORT: 6,
+  BACK_ROW_GUARD: 8,
+  KING_PURSUIT: 5,
+  ENDGAME_ENGAGEMENT: 6
+};
+
+export const DEFAULT_EVAL_PROFILE = {
+  kingPursuit: 1.0,
+  support: 1.0,
+  backRow: 1.0,
+  center: 1.0
 };
 
 export const AI_DIFFICULTIES = {
@@ -19,28 +32,32 @@ export const AI_DIFFICULTIES = {
     maxDepth: 2,
     maxTimeMs: 3000,
     weakMoveChance: 0.55,
-    scoreTolerance: 60
+    scoreTolerance: 60,
+    evalProfile: { kingPursuit: 0.35, support: 0.2, backRow: 0.2, center: 0.3 }
   },
   medium: {
     label: 'Medium',
     maxDepth: 4,
     maxTimeMs: 3000,
     weakMoveChance: 0.2,
-    scoreTolerance: 25
+    scoreTolerance: 25,
+    evalProfile: { kingPursuit: 0.7, support: 0.6, backRow: 0.6, center: 0.6 }
   },
   hard: {
     label: 'Hard',
     maxDepth: 5,
     maxTimeMs: 3000,
     weakMoveChance: 0,
-    scoreTolerance: 0
+    scoreTolerance: 0,
+    evalProfile: { kingPursuit: 1.0, support: 1.0, backRow: 1.0, center: 1.0 }
   },
   expert: {
     label: 'Expert',
     maxDepth: 64,
     maxTimeMs: 3000,
     weakMoveChance: 0,
-    scoreTolerance: 0
+    scoreTolerance: 0,
+    evalProfile: { kingPursuit: 1.25, support: 1.2, backRow: 1.15, center: 1.15 }
   }
 };
 
@@ -199,9 +216,15 @@ function getGeometry(size, layers) {
 
   // Precompute piece-square evaluation values (material + row/layer advancement)
   const psqValue = new Int32Array(5 * totalSquares);
+  const manCenterScore = new Int32Array(totalSquares);
+  const kingCenterScore = new Int32Array(totalSquares);
+  const halfSize = (size - 1) / 2;
+  const halfLayers = (layers - 1) / 2;
+
   for (let sq = 0; sq < totalSquares; sq++) {
     const l = sqToL[sq];
     const r = sqToR[sq];
+    const c = sqToC[sq];
     let redManVal = EVAL_WEIGHTS.MAN + (size - 1 - r) * EVAL_WEIGHTS.ROW_ADVANCEMENT;
     let blackManVal = EVAL_WEIGHTS.MAN + r * EVAL_WEIGHTS.ROW_ADVANCEMENT;
     if (layers > 1) {
@@ -212,7 +235,58 @@ function getGeometry(size, layers) {
     psqValue[RED_KING * totalSquares + sq] = EVAL_WEIGHTS.KING;
     psqValue[BLACK_MAN * totalSquares + sq] = blackManVal;
     psqValue[BLACK_KING * totalSquares + sq] = EVAL_WEIGHTS.KING;
+
+    const cNorm = halfSize > 0 ? 1 - Math.abs(c - halfSize) / halfSize : 1;
+    const rNorm = halfSize > 0 ? 1 - Math.abs(r - halfSize) / halfSize : 1;
+    const lNorm = halfLayers > 0 ? 1 - Math.abs(l - halfLayers) / halfLayers : 1;
+    manCenterScore[sq] = Math.round(EVAL_WEIGHTS.CENTER_CONTROL * cNorm);
+    kingCenterScore[sq] = Math.round(
+      EVAL_WEIGHTS.KING_CENTER * (rNorm + cNorm + (layers > 1 ? lNorm : 0))
+    );
   }
+
+  // Precompute backing neighbor lists for piece support (pieces protecting each other on jump diagonals)
+  const redBackOffset = new Int32Array(totalSquares + 1);
+  const redBackList = [];
+  const blackBackOffset = new Int32Array(totalSquares + 1);
+  const blackBackList = [];
+
+  for (let sq = 0; sq < totalSquares; sq++) {
+    redBackOffset[sq] = redBackList.length;
+    blackBackOffset[sq] = blackBackList.length;
+    const l = sqToL[sq];
+    const r = sqToR[sq];
+    const c = sqToC[sq];
+    if (!isValidTile(l, r, c)) continue;
+
+    for (let dl = -1; dl <= 1; dl++) {
+      const nl = l + dl;
+      const attL = l - dl;
+      if (nl < 0 || nl >= layers || attL < 0 || attL >= layers) continue;
+      for (let dc = -1; dc <= 1; dc++) {
+        const nc = c + dc;
+        const attC = c - dc;
+        if (nc < 0 || nc >= size || attC < 0 || attC >= size) continue;
+        // Backing square for Red (behind Red, row + 1; attacker would jump from row - 1)
+        const rRed = r + 1;
+        const attRRed = r - 1;
+        if (rRed >= 0 && rRed < size && attRRed >= 0 && attRRed < size && isValidTile(nl, rRed, nc)) {
+          redBackList.push((nl * size + rRed) * size + nc);
+        }
+        // Backing square for Black (behind Black, row - 1; attacker would jump from row + 1)
+        const rBlk = r - 1;
+        const attRBlk = r + 1;
+        if (rBlk >= 0 && rBlk < size && attRBlk >= 0 && attRBlk < size && isValidTile(nl, rBlk, nc)) {
+          blackBackList.push((nl * size + rBlk) * size + nc);
+        }
+      }
+    }
+  }
+  redBackOffset[totalSquares] = redBackList.length;
+  blackBackOffset[totalSquares] = blackBackList.length;
+  const redBackSq = new Int32Array(redBackList);
+  const blackBackSq = new Int32Array(blackBackList);
+  const maxManhattanDist = (size - 1) * 2 + (layers - 1);
 
   // Precompute deterministic 64-bit (hi, lo) Zobrist keys
   const rng = createPrng(0x9e3779b9 ^ (size * 131) ^ (layers * 17));
@@ -243,6 +317,13 @@ function getGeometry(size, layers) {
     jumpMid,
     jumpLand,
     psqValue,
+    manCenterScore,
+    kingCenterScore,
+    redBackOffset,
+    redBackSq,
+    blackBackOffset,
+    blackBackSq,
+    maxManhattanDist,
     zobristHi,
     zobristLo,
     zobristSideHi,
@@ -704,7 +785,33 @@ function unmakeMoveFlat(pos, move, undo) {
 // Fast zero-allocation evaluation using incremental material/advancement + direct neighbor mobility.
 // When checkBlocked is true, returns -EVAL_WEIGHTS.WIN + ply if the side to move has 0 legal moves,
 // or null if not blocked (returning the normal eval score).
-function evaluateFlat(pos, ply = 0, checkBlocked = false) {
+let evalScratchCap = 256;
+let evalRedSq = new Int32Array(evalScratchCap);
+let evalBlackSq = new Int32Array(evalScratchCap);
+let evalRedKings = new Int32Array(evalScratchCap);
+let evalBlackKings = new Int32Array(evalScratchCap);
+
+function ensureEvalScratch(cap) {
+  if (cap <= evalScratchCap) return;
+  evalScratchCap = cap;
+  evalRedSq = new Int32Array(cap);
+  evalBlackSq = new Int32Array(cap);
+  evalRedKings = new Int32Array(cap);
+  evalBlackKings = new Int32Array(cap);
+}
+
+function resolveEvalWeights(profile) {
+  const p = profile || DEFAULT_EVAL_PROFILE;
+  return {
+    kingPursuit: Math.round(EVAL_WEIGHTS.KING_PURSUIT * (p.kingPursuit ?? 1)),
+    endgameEngagement: Math.round(EVAL_WEIGHTS.ENDGAME_ENGAGEMENT * (p.kingPursuit ?? 1)),
+    support: Math.round(EVAL_WEIGHTS.SUPPORT * (p.support ?? 1)),
+    backRow: Math.round(EVAL_WEIGHTS.BACK_ROW_GUARD * (p.backRow ?? 1)),
+    centerScale: p.center ?? 1
+  };
+}
+
+function evaluateFlat(pos, ply = 0, checkBlocked = false, evalW = null) {
   const isRedTurn = pos.side === SIDE_RED;
   const myPieces = isRedTurn ? pos.redCount : pos.blackCount;
   const oppPieces = isRedTurn ? pos.blackCount : pos.redCount;
@@ -719,11 +826,35 @@ function evaluateFlat(pos, ply = 0, checkBlocked = false) {
   const jumpOffset = geo.jumpOffset;
   const jumpMid = geo.jumpMid;
   const jumpLand = geo.jumpLand;
+  const redBackOffset = geo.redBackOffset;
+  const redBackSq = geo.redBackSq;
+  const blackBackOffset = geo.blackBackOffset;
+  const blackBackSq = geo.blackBackSq;
+  const manCenterScore = geo.manCenterScore;
+  const kingCenterScore = geo.kingCenterScore;
+  const promoMask = geo.promoMask;
+  const sqToL = geo.sqToL;
+  const sqToR = geo.sqToR;
+  const sqToC = geo.sqToC;
+
+  ensureEvalScratch(pos.redCount + pos.blackCount + 4);
 
   let redSimple = 0;
   let redJumps = 0;
   let blackSimple = 0;
   let blackJumps = 0;
+  let redMen = 0;
+  let blackMen = 0;
+  let redN = 0;
+  let blackN = 0;
+  let redKingN = 0;
+  let blackKingN = 0;
+  let redSupport = 0;
+  let blackSupport = 0;
+  let redBackGuards = 0;
+  let blackBackGuards = 0;
+  let redCenter = 0;
+  let blackCenter = 0;
 
   for (let i = 0; i < pLen; i++) {
     const sq = playable[i];
@@ -755,9 +886,49 @@ function evaluateFlat(pos, ply = 0, checkBlocked = false) {
     if (isRed) {
       redSimple += simple;
       redJumps += jumps;
+      evalRedSq[redN++] = sq;
+      if (pt === RED_KING) {
+        evalRedKings[redKingN++] = sq;
+        redCenter += kingCenterScore[sq];
+      } else {
+        redMen++;
+        redCenter += manCenterScore[sq];
+      }
+      // Red defends Black's promotion row (promoMask & 2)
+      if ((promoMask[sq] & 2) !== 0) redBackGuards++;
+      // Count friendly backing pieces behind Red (capped at 2 per piece)
+      let sup = 0;
+      for (let k = redBackOffset[sq], end = redBackOffset[sq + 1]; k < end; k++) {
+        const bp = board[redBackSq[k]];
+        if (bp === RED_MAN || bp === RED_KING) {
+          sup++;
+          if (sup === 2) break;
+        }
+      }
+      redSupport += sup;
     } else {
       blackSimple += simple;
       blackJumps += jumps;
+      evalBlackSq[blackN++] = sq;
+      if (pt === BLACK_KING) {
+        evalBlackKings[blackKingN++] = sq;
+        blackCenter += kingCenterScore[sq];
+      } else {
+        blackMen++;
+        blackCenter += manCenterScore[sq];
+      }
+      // Black defends Red's promotion row (promoMask & 1)
+      if ((promoMask[sq] & 1) !== 0) blackBackGuards++;
+      // Count friendly backing pieces behind Black (capped at 2 per piece)
+      let sup = 0;
+      for (let k = blackBackOffset[sq], end = blackBackOffset[sq + 1]; k < end; k++) {
+        const bp = board[blackBackSq[k]];
+        if (bp === BLACK_MAN || bp === BLACK_KING) {
+          sup++;
+          if (sup === 2) break;
+        }
+      }
+      blackSupport += sup;
     }
   }
 
@@ -768,19 +939,84 @@ function evaluateFlat(pos, ply = 0, checkBlocked = false) {
     return -EVAL_WEIGHTS.WIN + ply;
   }
 
-  const matDiff = isRedTurn
-    ? (pos.redEval - pos.blackEval)
-    : (pos.blackEval - pos.redEval);
-  const mobDiff = isRedTurn
-    ? (redMob - blackMob)
-    : (blackMob - redMob);
+  const w = evalW || resolveEvalWeights(DEFAULT_EVAL_PROFILE);
 
-  return matDiff + mobDiff * EVAL_WEIGHTS.MOBILITY;
+  // Back-row defense matters while the opponent still has non-king men trying to promote
+  const redGuardScore = blackMen > 0 ? redBackGuards * w.backRow : 0;
+  const blackGuardScore = redMen > 0 ? blackBackGuards * w.backRow : 0;
+
+  // King pursuit: reward kings for closing 3D distance to enemy pieces instead of shuffling.
+  // Use pure material (excluding advancement) so an advanced enemy man cannot mask a material lead.
+  // When one side leads, only the leading side gets pursuit so the trailing side cannot cancel it out.
+  let redPursuit = 0;
+  let blackPursuit = 0;
+  const maxDist = geo.maxManhattanDist;
+  const isLoneKingEndgame = redN === 1 && blackN === 1 && redKingN === 1 && blackKingN === 1;
+  if (w.kingPursuit > 0 && !isLoneKingEndgame && (redKingN > 0 || blackKingN > 0)) {
+    const redPureMat = redMen * EVAL_WEIGHTS.MAN + redKingN * EVAL_WEIGHTS.KING;
+    const blackPureMat = blackMen * EVAL_WEIGHTS.MAN + blackKingN * EVAL_WEIGHTS.KING;
+    const pureMatDiff = redPureMat - blackPureMat;
+    const redChaseW = pureMatDiff > 0
+      ? w.kingPursuit + w.endgameEngagement
+      : (pureMatDiff === 0 ? w.kingPursuit : 0);
+    const blackChaseW = pureMatDiff < 0
+      ? w.kingPursuit + w.endgameEngagement
+      : (pureMatDiff === 0 ? w.kingPursuit : 0);
+
+    if (redChaseW > 0) {
+      for (let i = 0; i < redKingN; i++) {
+        const kSq = evalRedKings[i];
+        const kl = sqToL[kSq], kr = sqToR[kSq], kc = sqToC[kSq];
+        let minDist = maxDist;
+        for (let j = 0; j < blackN; j++) {
+          const eSq = evalBlackSq[j];
+          const d = Math.abs(kl - sqToL[eSq]) + Math.abs(kr - sqToR[eSq]) + Math.abs(kc - sqToC[eSq]);
+          if (d < minDist) minDist = d;
+        }
+        redPursuit += (maxDist - minDist) * redChaseW;
+      }
+    }
+
+    if (blackChaseW > 0) {
+      for (let i = 0; i < blackKingN; i++) {
+        const kSq = evalBlackKings[i];
+        const kl = sqToL[kSq], kr = sqToR[kSq], kc = sqToC[kSq];
+        let minDist = maxDist;
+        for (let j = 0; j < redN; j++) {
+          const eSq = evalRedSq[j];
+          const d = Math.abs(kl - sqToL[eSq]) + Math.abs(kr - sqToR[eSq]) + Math.abs(kc - sqToC[eSq]);
+          if (d < minDist) minDist = d;
+        }
+        blackPursuit += (maxDist - minDist) * blackChaseW;
+      }
+    }
+  }
+
+  const redTotal =
+    pos.redEval +
+    Math.round(redCenter * w.centerScale) +
+    redSupport * w.support +
+    redGuardScore +
+    redPursuit +
+    redMob * EVAL_WEIGHTS.MOBILITY;
+
+  const blackTotal =
+    pos.blackEval +
+    Math.round(blackCenter * w.centerScale) +
+    blackSupport * w.support +
+    blackGuardScore +
+    blackPursuit +
+    blackMob * EVAL_WEIGHTS.MOBILITY;
+
+  return isRedTurn ? (redTotal - blackTotal) : (blackTotal - redTotal);
 }
 
-export function evaluate(state) {
+export function evaluate(state, difficultyOrProfile = null) {
   const pos = buildPositionFromState(state);
-  return evaluateFlat(pos);
+  const profile = typeof difficultyOrProfile === 'string'
+    ? (AI_DIFFICULTIES[difficultyOrProfile]?.evalProfile || DEFAULT_EVAL_PROFILE)
+    : (difficultyOrProfile?.evalProfile || difficultyOrProfile || DEFAULT_EVAL_PROFILE);
+  return evaluateFlat(pos, 0, false, resolveEvalWeights(profile));
 }
 
 function flatMoveToEngineMove(move, geo) {
@@ -902,7 +1138,7 @@ function negamax(pos, depth, alpha, beta, ply, hasTwofold, ctx) {
 
   // Fast leaf path: avoid allocating simple-move objects when depth <= 0 and no forced capture
   if (depth <= 0 && (ply >= ctx.maxQuiescencePly || ply >= MAX_SEARCH_PLY - 1 || !hasAnyJumpFlat(pos))) {
-    const evalScore = evaluateFlat(pos, ply, true);
+    const evalScore = evaluateFlat(pos, ply, true, ctx.evalW);
     if (evalScore <= -FORCED_WIN_THRESHOLD) {
       return evalScore; // Blocked loss takes precedence over draw
     }
@@ -1070,7 +1306,8 @@ export function chooseMove(state, difficultyOrConfig = 'medium', rng = Math.rand
     };
   }
 
-  const boardKey = `${geo.size}:${geo.layers}`;
+  const evalW = resolveEvalWeights(settings.evalProfile);
+  const boardKey = `${geo.size}:${geo.layers}:${evalW.kingPursuit}:${evalW.endgameEngagement}:${evalW.support}:${evalW.backRow}:${evalW.centerScale}`;
   if (ttBoardKey !== boardKey) {
     ttFlag.fill(TT_EMPTY);
     ttBoardKey = boardKey;
@@ -1102,7 +1339,8 @@ export function chooseMove(state, difficultyOrConfig = 'medium', rng = Math.rand
     killer1: new Int32Array(MAX_SEARCH_PLY + 8),
     killer2: new Int32Array(MAX_SEARCH_PLY + 8),
     history: N <= 600 ? new Int32Array(2 * N * N) : null,
-    scoreScratch
+    scoreScratch,
+    evalW
   };
 
   let completedDepth = 0;
