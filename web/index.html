@@ -3482,6 +3482,7 @@ const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 
 function onClick(event) {
+  if (event.target !== renderer.domElement) return;
   if (state.game.isAnimating) return;
 
   // Block input during replay, opponent's turn in multiplayer, vs Computer, or AI vs AI mode
