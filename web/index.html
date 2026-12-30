@@ -575,6 +575,8 @@ import {
   legalMoves,
   applyMove,
   winner as getWinner,
+  drawReason as getDrawReason,
+  quietTurnDrawLimit,
   validateBoardDimensions,
   inBounds as engineInBounds,
   isValidTile as engineIsValidTile
@@ -623,6 +625,8 @@ const state = {
   game: {
     board: [],
     currentPlayer: 'r',
+    turnsSinceProgress: 0,
+    positionCounts: {},
     selectedPiece: null,
     mustContinueJump: false,
     moveHistory: [],
@@ -807,7 +811,9 @@ const utils = {
       size: CONFIG.BOARD.SIZE,
       layers: CONFIG.BOARD.LAYERS,
       board: state.game.board,
-      currentPlayer
+      currentPlayer,
+      turnsSinceProgress: state.game.turnsSinceProgress,
+      positionCounts: state.game.positionCounts
     };
   },
   
@@ -1086,6 +1092,8 @@ const pieces = {
     const initialState = createState(CONFIG.BOARD.SIZE, CONFIG.BOARD.LAYERS);
     state.game.board = initialState.board;
     state.game.currentPlayer = initialState.currentPlayer;
+    state.game.turnsSinceProgress = initialState.turnsSinceProgress;
+    state.game.positionCounts = initialState.positionCounts;
 
     for (let l = 0; l < initialState.layers; l++) {
       for (let r = 0; r < initialState.size; r++) {
@@ -1215,6 +1223,8 @@ const moves = {
         previousPlayer: actingPlayer,
         previousMustContinueJump: state.game.mustContinueJump,
         previousSelectedPiece: state.game.selectedPiece ? { ...state.game.selectedPiece } : null,
+        previousTurnsSinceProgress: state.game.turnsSinceProgress,
+        previousPositionCounts: { ...state.game.positionCounts },
         captured: move.captures.map(cap => {
           const cp = state.game.board[cap.l][cap.r][cap.c];
           return cp ? { color: cp.c, king: cp.king, l: cap.l, r: cap.r, c: cap.c } : null;
@@ -1304,6 +1314,8 @@ const moves = {
         
         const nextPlayer = nextEngineState.currentPlayer;
         state.game.currentPlayer = nextPlayer;
+        state.game.turnsSinceProgress = nextEngineState.turnsSinceProgress;
+        state.game.positionCounts = nextEngineState.positionCounts;
 
         // Send to opponent
         if (state.game.isMultiplayer && sendToRemote && !isRemote) {
@@ -1363,6 +1375,8 @@ const moves = {
     
     visual.clearHighlights();
     state.game.currentPlayer = last.previousPlayer;
+    state.game.turnsSinceProgress = last.previousTurnsSinceProgress ?? 0;
+    state.game.positionCounts = last.previousPositionCounts ? { ...last.previousPositionCounts } : {};
     state.game.mustContinueJump = Boolean(last.previousMustContinueJump);
     state.game.selectedPiece = state.game.mustContinueJump && last.previousSelectedPiece
       ? { ...last.previousSelectedPiece }
@@ -1693,7 +1707,8 @@ const computer = {
 
   async scheduleTurn() {
     if (!state.game.isVsComputer || state.game.currentPlayer !== state.game.computerColor) return;
-    if (getWinner(utils.getEngineState()) !== null) return;
+    const engineState = utils.getEngineState();
+    if (getWinner(engineState) !== null || getDrawReason(engineState) !== null) return;
 
     if (state.game.computerMoveTimeout !== null) {
       clearTimeout(state.game.computerMoveTimeout);
@@ -1799,14 +1814,40 @@ const game = {
   checkWin(isRemote = false) {
     ui.updateSidebar();
     
-    const winningPlayer = getWinner(utils.getEngineState());
+    const engineState = utils.getEngineState();
+    const winningPlayer = getWinner(engineState);
     if (winningPlayer) {
       this.showWinScreen(winningPlayer, isRemote);
       if (state.game.isMultiplayer && !isRemote) network.sendWin(winningPlayer);
       return true;
     }
+
+    const drawReason = getDrawReason(engineState);
+    if (drawReason) {
+      state.game.currentPlayer = null;
+      this.showDrawScreen(drawReason, isRemote);
+      if (state.game.isMultiplayer && !isRemote) network.sendDraw(drawReason);
+      return true;
+    }
     
     return false;
+  },
+
+  showDrawScreen(reason, isRemote = false) {
+    computer.cancel();
+    let text;
+    if (reason === 'repetition') {
+      text = 'Draw — Threefold Repetition';
+    } else if (reason === 'quiet-turns') {
+      const limit = quietTurnDrawLimit(CONFIG.BOARD.SIZE, CONFIG.BOARD.LAYERS);
+      text = `Draw — ${limit} Turns Without Capture or Promotion`;
+    } else {
+      text = 'Draw!';
+    }
+
+    dom.winText.textContent = text;
+    utils.showModal('win');
+    dom.undoBtn.style.display = 'none';
   },
   
   showWinScreen(winner, isRemote = false) {
@@ -2178,7 +2219,7 @@ const network = {
         return;
       }
       
-      if (payload.type === 'move' || payload.type === 'win') {
+      if (payload.type === 'move' || payload.type === 'win' || payload.type === 'draw') {
         const sessionId = state.game.gameSessionId;
         remoteMessageQueue = remoteMessageQueue.then(async () => {
           if (sessionId !== state.game.gameSessionId) return;
@@ -2191,6 +2232,9 @@ const network = {
             ui.updateSidebar();
           } else if (payload.type === 'win') {
             game.showWinScreen(payload.winner, true);
+            state.game.currentPlayer = null;
+          } else if (payload.type === 'draw') {
+            game.showDrawScreen(payload.reason, true);
             state.game.currentPlayer = null;
           }
         }).catch(err => console.error('Error handling remote message:', err));
@@ -2276,6 +2320,10 @@ const network = {
 
   sendWin(winner) {
     this.sendDataChannel({ type: 'win', winner });
+  },
+
+  sendDraw(reason) {
+    this.sendDataChannel({ type: 'draw', reason });
   },
   
   updateSignalIndicator() {

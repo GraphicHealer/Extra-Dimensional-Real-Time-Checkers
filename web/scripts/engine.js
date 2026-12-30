@@ -1,3 +1,7 @@
+export const DRAW_BASE_TURNS = 80;
+export const DRAW_BASE_PLAYABLE_TILES = 32;
+export const DRAW_REPETITION_COUNT = 3;
+
 export function validateBoardDimensions(size, layers) {
   if (!Number.isInteger(size) || size < 4 || size % 2 !== 0) {
     throw new Error(`Board size must be an even integer >= 4 (got ${size}).`);
@@ -13,6 +17,44 @@ export function inBounds(size, layers, l, r, c) {
 
 export function isValidTile(l, r, c) {
   return (l + r + c) % 2 === 0;
+}
+
+export function countPlayableTiles(size, layers) {
+  let playable = 0;
+  for (let l = 0; l < layers; l++) {
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (isValidTile(l, r, c)) playable++;
+      }
+    }
+  }
+  return playable;
+}
+
+export function quietTurnDrawLimit(size, layers) {
+  const playable = countPlayableTiles(size, layers);
+  return Math.round(DRAW_BASE_TURNS * Math.sqrt(playable / DRAW_BASE_PLAYABLE_TILES));
+}
+
+export function positionKey(state) {
+  const { size, layers, board, currentPlayer } = state;
+  let key = `${currentPlayer || ''}:`;
+  for (let l = 0; l < layers; l++) {
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (!isValidTile(l, r, c)) continue;
+        const piece = board[l][r][c];
+        if (!piece) {
+          key += '.';
+        } else if (piece.c === 'r') {
+          key += piece.king ? 'R' : 'r';
+        } else {
+          key += piece.king ? 'B' : 'b';
+        }
+      }
+    }
+  }
+  return key;
 }
 
 export function shouldPromote(color, pos, size, layers) {
@@ -175,12 +217,16 @@ export function createState(size, layers) {
     }
   }
 
-  return {
+  const state = {
     size,
     layers,
     board,
-    currentPlayer: 'r'
+    currentPlayer: 'r',
+    turnsSinceProgress: 0,
+    positionCounts: {}
   };
+  state.positionCounts[positionKey(state)] = 1;
+  return state;
 }
 
 export function legalMoves(state) {
@@ -252,12 +298,54 @@ export function applyMove(state, move) {
   const finalPos = path[path.length - 1];
   board[finalPos.l][finalPos.r][finalPos.c] = { c: piece.c, king };
 
-  return {
+  const promoted = !piece.king && king;
+  const madeProgress = captures.length > 0 || promoted;
+  const repIrreversible = madeProgress || (!piece.king && finalPos.r !== from.r);
+
+  const nextState = {
     size,
     layers,
     board,
-    currentPlayer: currentPlayer === 'r' ? 'b' : 'r'
+    currentPlayer: currentPlayer === 'r' ? 'b' : 'r',
+    turnsSinceProgress: madeProgress ? 0 : (state.turnsSinceProgress ?? 0) + 1,
+    positionCounts: {}
   };
+
+  const nextKey = positionKey(nextState);
+  if (repIrreversible) {
+    nextState.positionCounts[nextKey] = 1;
+  } else {
+    const prevCounts = state.positionCounts || {};
+    for (const k in prevCounts) {
+      nextState.positionCounts[k] = prevCounts[k];
+    }
+    nextState.positionCounts[nextKey] = (nextState.positionCounts[nextKey] || 0) + 1;
+  }
+
+  return nextState;
+}
+
+export function drawReason(state) {
+  if (!state) return null;
+  const counts = state.positionCounts;
+  if (counts) {
+    const key = positionKey(state);
+    if ((counts[key] || 0) >= DRAW_REPETITION_COUNT) {
+      return 'repetition';
+    }
+  }
+  const limit = quietTurnDrawLimit(state.size, state.layers);
+  if ((state.turnsSinceProgress ?? 0) >= limit) {
+    return 'quiet-turns';
+  }
+  return null;
+}
+
+export function isDraw(state) {
+  if (!state) return false;
+  const reason = drawReason(state);
+  if (!reason) return false;
+  return winner(state) === null;
 }
 
 export function winner(state) {
