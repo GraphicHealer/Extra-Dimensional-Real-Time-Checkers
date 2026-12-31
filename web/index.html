@@ -1047,6 +1047,7 @@ import {
   createReplayRecord,
   validateReplay,
   getReplayStateAt,
+  setReplayStorageKey,
   encodeReplayHash,
   decodeReplayHash,
   exportReplayJson,
@@ -1074,6 +1075,7 @@ function validateBoardConfig() {
 
 function applyConfig() {
   document.title = CONFIG.GAME.TITLE;
+  setReplayStorageKey(CONFIG.GAME.TITLE);
   const startupTitle = document.getElementById('startupTitle');
   const sidebarTitle = document.getElementById('sidebarTitle');
   const howToPlayText = document.getElementById('howToPlayText');
@@ -1455,7 +1457,8 @@ const utils = {
       board: state.game.board,
       currentPlayer,
       turnsSinceProgress: state.game.turnsSinceProgress,
-      positionCounts: state.game.positionCounts
+      positionCounts: state.game.positionCounts,
+      forcedCaptures: Boolean(CONFIG.RULES?.FORCED_CAPTURES)
     };
   },
   
@@ -2854,7 +2857,8 @@ const replays = {
     state.game.currentReplay = createReplayRecord({
       size: CONFIG.BOARD.SIZE,
       layers: CONFIG.BOARD.LAYERS,
-      mode: this.getCurrentMode()
+      mode: this.getCurrentMode(),
+      forcedCaptures: Boolean(CONFIG.RULES?.FORCED_CAPTURES)
     });
   },
 
@@ -2864,7 +2868,8 @@ const replays = {
       state.game.currentReplay = createReplayRecord({
         size: CONFIG.BOARD.SIZE,
         layers: CONFIG.BOARD.LAYERS,
-        mode: this.getCurrentMode()
+        mode: this.getCurrentMode(),
+        forcedCaptures: Boolean(CONFIG.RULES?.FORCED_CAPTURES)
       });
     }
     const list = state.game.currentReplay.moves;
