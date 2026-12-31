@@ -179,6 +179,19 @@ export function getReplayStateAt(session, index, currentIndex = -1, currentState
 
 const MODE_LIST = ['local', 'computer', 'aivai', 'online', 'shared', 'imported'];
 const CUSTOM_CODE = 7;
+const MAX_CUSTOM_MODE_BYTES = 64;
+const MAX_CUSTOM_DRAW_BYTES = 128;
+
+function crc16(bytes, length = bytes.length) {
+  let crc = 0xffff;
+  for (let i = 0; i < length; i++) {
+    crc ^= bytes[i] << 8;
+    for (let j = 0; j < 8; j++) {
+      crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+    }
+  }
+  return crc;
+}
 
 function writeVarint(out, value) {
   let v = value >>> 0;
@@ -312,11 +325,17 @@ export async function encodeReplayHash(replay) {
   const textEncoder = new TextEncoder();
   if (modeCode === CUSTOM_CODE) {
     const modeBytes = textEncoder.encode(mode);
+    if (modeBytes.length > MAX_CUSTOM_MODE_BYTES) {
+      return { hash: '', tooLong: false, error: `Replay mode label exceeds ${MAX_CUSTOM_MODE_BYTES} bytes.` };
+    }
     writeVarint(out, modeBytes.length);
     for (let i = 0; i < modeBytes.length; i++) out.push(modeBytes[i]);
   }
   if (resultCode === CUSTOM_CODE) {
     const drawBytes = textEncoder.encode(customDraw);
+    if (drawBytes.length > MAX_CUSTOM_DRAW_BYTES) {
+      return { hash: '', tooLong: false, error: `Replay result label exceeds ${MAX_CUSTOM_DRAW_BYTES} bytes.` };
+    }
     writeVarint(out, drawBytes.length);
     for (let i = 0; i < drawBytes.length; i++) out.push(drawBytes[i]);
   }
@@ -324,6 +343,9 @@ export async function encodeReplayHash(replay) {
   writeVarint(out, moves.length);
   const moveBytes = bigIntToBytes(acc);
   for (let i = 0; i < moveBytes.length; i++) out.push(moveBytes[i]);
+
+  const checksum = crc16(out);
+  out.push((checksum >> 8) & 0xff, checksum & 0xff);
 
   const hash = `#replay=${bytesToBase64Url(out)}`;
   return {
@@ -345,7 +367,16 @@ export async function decodeReplayHash(hashStr, limits = {}) {
     return { ok: false, error: 'Replay link payload is too large.' };
   }
   try {
-    const bytes = base64UrlToBytes(payload);
+    const raw = base64UrlToBytes(payload);
+    if (raw.length < 7) {
+      return { ok: false, error: 'Truncated replay link.' };
+    }
+    const bodyLen = raw.length - 2;
+    const expectedCrc = (raw[bodyLen] << 8) | raw[bodyLen + 1];
+    if (crc16(raw, bodyLen) !== expectedCrc) {
+      return { ok: false, error: 'Corrupted or truncated replay link.' };
+    }
+    const bytes = raw.subarray(0, bodyLen);
     const reader = { offset: 0 };
 
     const rulesVersion = readVarint(bytes, reader);
@@ -379,7 +410,7 @@ export async function decodeReplayHash(hashStr, limits = {}) {
     let mode;
     if (modeCode === CUSTOM_CODE) {
       const len = readVarint(bytes, reader);
-      if (len > 64 || reader.offset + len > bytes.length) {
+      if (len > MAX_CUSTOM_MODE_BYTES || reader.offset + len > bytes.length) {
         return { ok: false, error: 'Invalid mode metadata in replay link.' };
       }
       mode = textDecoder.decode(bytes.subarray(reader.offset, reader.offset + len));
@@ -397,7 +428,7 @@ export async function decodeReplayHash(hashStr, limits = {}) {
     else if (resultCode === 4) result = { draw: 'quiet-turns' };
     else if (resultCode === CUSTOM_CODE) {
       const len = readVarint(bytes, reader);
-      if (len === 0 || len > 128 || reader.offset + len > bytes.length) {
+      if (len === 0 || len > MAX_CUSTOM_DRAW_BYTES || reader.offset + len > bytes.length) {
         return { ok: false, error: 'Invalid replay result metadata.' };
       }
       result = { draw: textDecoder.decode(bytes.subarray(reader.offset, reader.offset + len)) };
